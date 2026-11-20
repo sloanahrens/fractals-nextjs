@@ -3,6 +3,11 @@
 # worktrees
 .worktrees/
 
+# seat runtime state, never committed
+.runtime/
+.beads/redirect
+.claude/
+
 notes.sh
 
 # dependencies
