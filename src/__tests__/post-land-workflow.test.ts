@@ -162,8 +162,8 @@ describe("the reviewed post-land workflow", () => {
     expect(keysAt(jobs(), 1)).toEqual(["check"]);
   });
 
-  it("runs on ci-base", () => {
-    expect(valueOf(check(), "runs-on")).toBe("ci-base");
+  it("runs on ci-aux", () => {
+    expect(valueOf(check(), "runs-on")).toBe("ci-aux");
   });
 
   it("is triggered by a push to main and nothing else", () => {
@@ -216,8 +216,8 @@ describe("the pin refuses continue-on-error wherever it is written", () => {
   it.each([
     [
       "at the job level",
-      "    runs-on: ci-base\n",
-      "    runs-on: ci-base\n    continue-on-error: true\n",
+      "    runs-on: ci-aux\n",
+      "    runs-on: ci-aux\n    continue-on-error: true\n",
     ],
     [
       "at the step level",
@@ -226,8 +226,8 @@ describe("the pin refuses continue-on-error wherever it is written", () => {
     ],
     [
       "as false, at the job level",
-      "    runs-on: ci-base\n",
-      "    runs-on: ci-base\n    continue-on-error: false\n",
+      "    runs-on: ci-aux\n",
+      "    runs-on: ci-aux\n    continue-on-error: false\n",
     ],
   ])("refuses the key %s", (_where, anchor, inserted) => {
     expect(SOURCE).toContain(anchor);
@@ -239,7 +239,7 @@ describe("the pin refuses continue-on-error wherever it is written", () => {
   });
 
   it("does not refuse a comment that names the key", () => {
-    const anchor = "    runs-on: ci-base\n";
+    const anchor = "    runs-on: ci-aux\n";
     expect(SOURCE).toContain(anchor);
     const mutated = SOURCE.replace(
       anchor,
