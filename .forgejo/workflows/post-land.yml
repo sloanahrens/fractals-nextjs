@@ -20,7 +20,7 @@ on:
 
 jobs:
   check:
-    runs-on: ci-base
+    runs-on: ci-aux
     # `make gate` is ci-install, then lint, typecheck, build and the unit
     # suite: the same target the landing gate runs, and it needs no cloud key,
     # so the runner that holds none runs it. The timeout is far above the run,
