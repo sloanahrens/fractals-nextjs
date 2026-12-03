@@ -7,6 +7,9 @@ the Nova fractal, the Sine set, the Cosine set, the Sine of z squared set and
 the Sine plus z set. Zoom, pan and recolour a picture the browser draws itself,
 read the mathematics behind it, and share a view or a whole walk as a link.
 
+For how the app is put together — its pages, components, rendering code, tests, container image,
+deploy program and release workflows — read [docs/architecture.md](docs/architecture.md).
+
 ![Next Fractals Preview](public/og-card-2.png)
 
 - **Production** — https://fractals-nextjs-prod-robymk5mfq-uc.a.run.app, updated
