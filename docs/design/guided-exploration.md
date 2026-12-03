@@ -23,9 +23,9 @@ types, a captioned tour, a gallery-first home page.
 ## Design
 
 - **Screen.** The canvas fills a 4:3 frame, a slim top bar over it (Back,
-  Forward, Surprise me, Settings, Help) fading after two seconds without input,
-  a bottom strip, "Nearby, worth a look", of thumbnails, and one Settings
-  drawer; the position sliders and the View Info card are dropped.
+  Forward, Surprise me, Settings, Help; the fade is under As built), a bottom
+  strip, "Nearby, worth a look", of thumbnails, and one Settings drawer; the
+  position sliders and the View Info card are dropped.
 - **Interactions.** Drag, wheel, pinch, arrow keys, `+` and `-` as before, and
   a thumbnail click flies there with a crossfade. Every move — a click, a
   Surprise, a preset, a manual jump — is one history entry stepped through by

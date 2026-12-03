@@ -87,32 +87,27 @@ health path and memory limit, and that no config file holds a secret.
 
 ## scripts/release
 
-`scripts/release/` is a verbatim copy of the devops repo's directory at the
-version `go.mod` pins — no runner clones that repo (the devops repo's
-`docs/design.md`, section 5), so this repository carries the scripts it runs,
-and the scripts and the library the app compiles against are one revision
-(`workflows/README.md`, devops). Bump the pin and re-copy together:
+A bump of the `go.mod` pin re-copies it in the same change. No runner clones
+the devops repo (its `docs/design.md`, section 5), so this repository carries
+the scripts it runs, and the scripts and the library the app compiles against
+are one revision. To check the copy against the pin:
 
 ```sh
 VERSION=$(cd deploy && go list -m -f '{{.Version}}' gt.local/devops)
 diff -r scripts/release "$(go env GOMODCACHE)/gt.local/devops@$VERSION/scripts/release"
 ```
 
-## The release workflows
+## The workflows
 
-`.forgejo/workflows/` holds all three. `deploy.yml` runs at a protected `v*` tag
-and builds the app, previews and rolls staging, then rolls prod once staging
-answers. `staging.yml` follows `main` on every landing: it builds the commit
-`main` is at, rolls staging onto that digest, and runs the integration tier
-(`make integration`) against the service it deployed — a run `main` has already
-moved past is skipped rather than reporting success, so a superseded landing
-deploys nothing. `teardown.yml` runs at a protected `teardown-v*` tag and takes
-the stacks down. All three come from the devops repo's templates and are
-refreshed in the same pass as `scripts/release/` (the devops repo's
-`workflows/README.md`).
+`.forgejo/workflows/` holds seven, and `docs/architecture.md` says what each
+does. `deploy.yml` (a protected `v*` tag), `teardown.yml` (`teardown-v*`) and
+`up.yml` (`up-v<version>`) drive this program through `scripts/release/`;
+`staging.yml` does the same for every landing on `main`. They come from the
+devops repo's templates and are refreshed with `scripts/release/` in one pass
+(the devops repo's `workflows/README.md`).
 
 What is left for a person is the Forgejo configuration the workflows assume
-(protected `v*` and `teardown-v*` tags, the branch rule covering
+(protected `v*`, `teardown-v*` and `up-v*` tags, the branch rule covering
 `.forgejo/workflows/`, the `deploy` runner label); "What an app repo needs
 before its first release" and "The human must configure in Forgejo" in the
 devops repo's `workflows/README.md` list them.

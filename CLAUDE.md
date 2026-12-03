@@ -136,7 +136,7 @@ because the integration tier has a config of its own.
   fails the gate: do not put an identifier in a comment without checking what
   the panel tests forbid.
 - `src/__tests__/make-targets.test.ts` reads the `Makefile`: the target names,
-  the `integration` prerequisites and the `check-staging-url` message are
+  the `integration` prerequisites and the `check-integration-url` message are
   pinned, and that message must stay word for word the one
   `src/lib/integrationTarget.ts` gives.
 - `src/__tests__/og-previews.test.ts` holds the committed `public/og` set to
@@ -144,15 +144,10 @@ because the integration tier has a config of its own.
 
 ## Deployment
 
-Nothing below is an agent's to do — see the rules at the top.
-
-- A push to a `land/**` branch runs the landing gate.
-- A landing on `main` starts `.forgejo/workflows/staging.yml`, which builds that
-  commit and rolls staging onto it: a `fresh` job runs the gate's checks, and an
-  `integration` job runs `make integration` against the new deployment.
-- Production moves only when the human pushes a protected `v*` or `teardown-v*`
-  tag, starting `.forgejo/workflows/deploy.yml` or `teardown.yml`, which run
-  `scripts/release/**` at the tag; that in turn runs `deploy/`.
+Nothing below is an agent's to do; see the rules at the top. The workflows and
+the release flow are described in `docs/architecture.md`, and `deploy/README.md`
+covers the stack config and the variables the app reads at deploy time
+(`src/lib/version.ts`).
 
 `scripts/release/**` and `.forgejo/workflows/**` are this app's own copies of the
 devops templates, pinned through the deploy library in `deploy/go.mod`. They have
@@ -160,9 +155,6 @@ been edited here since they were first copied (the `integration` job is one such
 change) and `GT_BASE_KEY_FILE` is written into each workflow, so check them
 rather than assuming they match. Change them only for a deliberate release-flow
 change.
-
-`deploy/README.md` covers the stack config, the release flow, and the variables
-the app reads at deploy time (`src/lib/version.ts`).
 
 ## Pointers
 
