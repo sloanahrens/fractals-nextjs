@@ -177,7 +177,7 @@ describe("the reviewed post-land workflow", () => {
 
   it("checks the repository out and runs the landing gate's own target", () => {
     expect(check().map((line) => line.trim())).toContain(
-      "- uses: actions/checkout@v4",
+      "- uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
     );
     expect(check().map((line) => line.trim())).toContain("- run: make gate");
   });
