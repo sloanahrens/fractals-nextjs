@@ -19,6 +19,14 @@ deploy program and release workflows — read [docs/architecture.md](docs/archit
 
 Built with Next.js (App Router), React, strict TypeScript, Tailwind and Vitest.
 
+## Part of Gas Town
+
+This repository is one part of Gas Town, the system that runs, lands and deploys it.
+
+- [the whole system](https://github.com/sloanahrens/gastown/blob/main/docs/overview.md): start here.
+- [gastown](https://github.com/sloanahrens/gastown): the orchestrator that runs the work and lands it.
+- devops (private): the deploy system this app is released through.
+
 ## What it does
 
 - **Explore** — the mouse wheel, a pinch, a drag and the arrow keys move the
