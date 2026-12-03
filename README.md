@@ -90,19 +90,16 @@ make deploy-check  # the Go deploy program's tests and `go vet`
 
 ## Testing
 
-`make test` is the unit suite: the pure logic in `src/lib`, the routes, and the
+`make test` is the unit suite: the pure logic in `src/lib`, the routes and the
 source-text checks the panel tests make. It runs in Node with no browser, no
 canvas package and no network.
 
-The integration tier is the other half. `make integration INTEGRATION_URL=<url>`
-(`STAGING_URL` is the older name and still works) calls a deployment that is
-already up — staging, or a container on `localhost:8080` — over HTTP, and
-`EXPECT_SHA=<commit>` makes the version check exact. `make integration-prod
-PROD_URL=<url>` runs the same suite against production and refuses a URL that
-names staging; the suite only sends GET and HEAD, and a unit test holds it to
-that. It is deliberately not in `make gate`, which has to keep passing with no
-network and no deployment to call; the checks are in
-`tests/integration/deployed.test.ts`.
+The integration tier calls a deployment that is already up, over HTTP, so it
+needs a URL (`INTEGRATION_URL`, or its older name `STAGING_URL`) and is not part
+of `make gate`. `EXPECT_SHA=<commit>` makes the version check exact.
+`make integration-prod` runs the same suite against production, refuses a URL
+that names staging, and only sends GET and HEAD
+(`tests/integration/deployed.test.ts`).
 
 ## Docker
 
@@ -114,40 +111,23 @@ make test-docker    # npm ci, build, lint and typecheck in a node:22-alpine cont
 
 ## Deployment
 
-Nothing here holds a cloud credential, and nothing here updates production. The
-workflows in `.forgejo/workflows/` are the landing and release flow:
-
-- `gate.yml` — the landing gate: a push to a `land/**` branch runs `make gate`.
-- `staging.yml` — a push to `main` builds that commit, rolls staging onto it,
-  and runs the integration tier against the service it deployed.
-- `deploy.yml` — a protected `v*` tag, pushed by the human, builds the image,
-  deploys that digest to staging and promotes the same digest to production.
-- `teardown.yml` — a protected `teardown-v*` tag, pushed by the human, destroys
-  the app's stacks.
-
-The container contract the deploy system relies on is a root `Dockerfile`, a
-server listening on `$PORT` (8080), the `/api/health` route and no baked
-secrets. The program that deploys the app is `deploy/` (`deploy/README.md`), and
-the scripts a release runs are in `scripts/release/`.
+Nothing here holds a cloud credential, and nothing here updates production.
+Landings, staging, releases and teardown run as workflows in
+`.forgejo/workflows/`, and a release moves production only when the human
+pushes a protected tag. [docs/architecture.md](docs/architecture.md) covers the
+container contract (root `Dockerfile`, `$PORT` 8080, `/api/health`, no baked
+secrets), the workflows and the deploy program in `deploy/`.
 
 Forking this app? [docs/forking.md](docs/forking.md) lists the values a fork
 supplies in `deploy/params.json` and the file each one reaches.
 
 ## Layout
 
-- `src/lib/` — the logic, pure where it can be, and where its tests live.
-- `src/components/ui/` — the React controls and page furniture.
-- `src/app/` — the App Router: `FractalExplorer.tsx` is the client page, and
-  `api/` holds the `health`, `version` and `og` routes.
-- `tests/integration/` — the checks that call a deployed app.
-- `scripts/` — the preview and social-card generators, and `scripts/release/`.
-- `deploy/` — the Pulumi program a release runs; see `deploy/README.md`.
-- `docs/design/` — the design notes the page and the trap engine were built to.
-- `public/` — static assets, including one pre-built preview per catalogue place
-  under `public/og/` (`npm run make-og-previews`).
-
-Each file's own header comment says what it is, so the tree is not repeated
-here; `CLAUDE.md` carries the guidance for working here.
+[docs/architecture.md](docs/architecture.md) describes the source, the tests and
+the deploy program; `CLAUDE.md` carries the guidance for working here. Static
+assets are in `public/`, with one pre-built preview per catalogue place under
+`public/og/` (`npm run make-og-previews`), and the design notes are in
+`docs/design/`.
 
 ## Contributing
 
