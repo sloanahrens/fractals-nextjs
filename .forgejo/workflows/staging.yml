@@ -52,10 +52,10 @@
 # integration tests need no cloud credential to do their work, so the runner
 # that holds none is the runner that runs them. The job therefore holds no key
 # path, calls no script that mints a token, and reaches for the run's own
-# repository token nowhere — the `fresh` job below is the one job on this
-# runner that does, and only to read this repository's own main (bead dv-gx2s).
-# The base key in this file is declared on the two jobs that run on the deploy
-# runner rather than at the top of the file, because a workflow-level variable is
+# repository token nowhere. The `fresh` job reads that token, on the deploy
+# runner, and only to read this repository's own main (bead dv-gx2s, dv-3no9).
+# The base key in this file is declared on the two jobs that build and deploy
+# rather than at the top of the file, because a workflow-level variable is
 # inherited by every job, the `off`, `fresh` and `integration` ones included: an
 # inherited variable is a key path the job holds.
 #
@@ -172,7 +172,7 @@ jobs:
       # the same value as a job-level condition.
       off: ${{ steps.off.outputs.off }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # Only the tree is read, and no later step needs a credential.
           persist-credentials: false
@@ -200,25 +200,28 @@ jobs:
   # status success, and a superseded run whose three jobs each report success
   # is a commit the release bot reads as deployed and tested.
   #
-  # It runs on the CI runner and holds no key path and no cloud credential: the
-  # read is `git ls-remote` against the repository over HTTP, so it needs no
-  # checkout. What it does hold is the token the runner gives every job of every
-  # workflow for the run's own repository, which is what the read authenticates
-  # with: every app repo is private, so an anonymous `git ls-remote` of one
-  # answers 401, and before bead dv-gx2s every run of this job failed open on
-  # that answer. It reads nothing and changes nothing, which is what lets it be
-  # the job every other job waits on.
+  # It runs on the deploy runner, the label the jobs that build and deploy run
+  # on, because that runner carries the `release` binary the one step calls
+  # (bead dv-3no9: deploy-base:cdd6c884e8c7 carries it, ci-base does not). It
+  # declares no key path: no GT_BASE_KEY_FILE, and nothing the step runs reads a
+  # key file. What it holds is the token the runner gives every job of every
+  # workflow for the run's own repository, which the read authenticates with:
+  # every app repo is private, so an anonymous `git ls-remote` of one answers
+  # 401 (bead dv-gx2s). It reads nothing and changes nothing, which is what lets
+  # it be the job every other job waits on.
   #
-  # The check fails closed (bead dv-9who, the same om finding dv-bdtx fixed in
-  # staging-static.yml). An answer this job cannot read is not an answer, and it
-  # is not a reason to deploy: a run that deploys because it could not tell
-  # whether it is current can roll staging back behind a newer landing that
-  # already deployed, and nothing in the run says so. So every way the read can
-  # fail ends this job red with the reason on the log, and the three jobs behind
-  # it are skipped and deploy nothing. A red `fresh` is loud, which the fail-open
-  # it replaces was not: that one ran green, deployed, and wrote a notice.
+  # The check fails closed (bead dv-9who). An answer this job cannot read is not
+  # an answer, and it is not a reason to deploy: a run that deploys because it
+  # could not tell whether it is current can roll staging back behind a newer
+  # landing that already deployed, and nothing in the run says so. So every way
+  # the read can fail ends this job red, with the reason on the log, and the
+  # three jobs behind it are skipped and deploy nothing.
   fresh:
-    runs-on: ci-base
+    # Runs on the deploy runner: `release fresh` ships in the deploy image built at or after dv-3no9.
+    # These templates reach an app only through update-app-workflows, after that image is rebuilt and
+    # the operator re-pins it (the pairing rule, dv-93c2); nothing in this repo calls this job.
+    # The deploy runner makes the base key available to every job on it (the runner decision, dv-hf9s); this job declares no key path and reads none.
+    runs-on: deploy
     # An app that is off has nothing to deploy, so there is nothing to compare
     # with main either: the job is skipped, and so is everything that needs it.
     needs: off
@@ -227,9 +230,9 @@ jobs:
     # at its five-minute floor, and the bead names five for it. Every one of
     # those 142 is a run in which the read answered 401 and this job failed open
     # on it (bead dv-gx2s); the authenticated read is the same request to the
-    # same server, and the floor is what the rule leaves either way. A read that
-    # does not answer now ends the job at once rather than carrying on, so the
-    # bound is the same one request it was measured as (bead dv-9who).
+    # same server, and the floor is what the rule leaves either way. The read is
+    # bounded inside the command as well, so a server that never answers ends
+    # the job red rather than holding it to this limit (bead dv-9who).
     timeout-minutes: 5
     outputs:
       # "true" when main has moved past the commit this run was started for.
@@ -237,87 +240,14 @@ jobs:
       # jobs are skipped rather than successful-and-empty.
       stale: ${{ steps.stale.outputs.stale }}
     steps:
-      # Every way this read can fail is a failure, and that is the choice bead
-      # dv-9who makes: a run that cannot tell whether it is current deploys
-      # nothing. Both costs are real, and this is the cheaper one. A read that
-      # fails when it should not costs one landing: the job goes red, nothing is
-      # deployed, and the next landing makes the same comparison. A run that
-      # deploys on a read it could not make instead rolls staging back behind a
-      # newer landing that already published, quietly, and says nothing.
+      # The decision is `release fresh`, the one implementation both templates
+      # call (bead dv-3no9). It reads refs/heads/main of this repository as the
+      # run, with the token the runner gives the job, and writes stale=false or
+      # stale=true to $GITHUB_OUTPUT. It exits non-zero on every read it cannot
+      # make, and this step fails with it.
       - name: Check whether main has moved past this run's commit
         id: stale
-        run: |
-          set -euo pipefail
-
-          # Read from the repository, not from a checkout: this job makes none,
-          # and the ref in question is the remote's main, not the ref the run
-          # started at. It is read by URL for that reason.
-          #
-          # The read is authenticated as this run, with the token the runner
-          # gives every job of every workflow for the run's own repository —
-          # nothing is minted for it, no key path is read, and it opens this
-          # repository and no other. Every app repo is private, so an anonymous
-          # `git ls-remote` of main answers 401: before bead dv-gx2s this read
-          # had never once succeeded, and the job failed open on every run it
-          # had.
-          #
-          # An answer this job cannot read is not an answer, and it is not a
-          # reason to deploy (bead dv-9who). So each way the read can fail ends
-          # the job, red, with the reason on the log; the jobs that need it are
-          # then skipped and nothing is deployed.
-          if [[ -z ${GITHUB_SERVER_URL:-} || -z ${GITHUB_REPOSITORY:-} ]]; then
-            printf '::error::the runner names no server or repository, so main cannot be read\n'
-            printf 'nothing is deployed for %s: a run that cannot tell whether it is current deploys nothing\n' "$GITHUB_SHA"
-            exit 1
-          fi
-          remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-
-          if [[ -z ${GITHUB_TOKEN:-} ]]; then
-            printf '::error::this runner gave the job no token, so main cannot be read\n'
-            printf 'nothing is deployed for %s: a run that cannot tell whether it is current deploys nothing\n' "$GITHUB_SHA"
-            exit 1
-          fi
-
-          # git takes the token as basic auth, so the header is
-          # `Authorization: Basic base64(<user>:<token>)` — and the user does not
-          # matter: on this server a non-empty password is read as the token and
-          # is looked up on its own, so the name below is the one
-          # actions/checkout uses for a server deployment rather than an account
-          # this file has to know (services/auth/basic.go, GetRunningTaskByToken).
-          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
-
-          # The header reaches git as an environment value of this step's shell
-          # — GIT_CONFIG_* is git's own way to set one config value — and never
-          # as a word of any command's argument list. That is all it does: it
-          # keeps the token out of the arguments a process listing shows and out
-          # of this log (2>/dev/null drops git's own output, where a URL it
-          # prints would be the one place the run could leak anything). A
-          # process of this step's own user can still read this step's
-          # environment. No branch below prints the header or the token: what a
-          # reader sees is main's own sha or the reason the read failed.
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
-          if ! out=$(git ls-remote "$remote" refs/heads/main 2>/dev/null); then
-            printf '::error::could not read main from %s\n' "$remote"
-            printf 'nothing is deployed for %s: a run that cannot tell whether it is current deploys nothing\n' "$GITHUB_SHA"
-            exit 1
-          fi
-
-          main=${out%%[[:space:]]*}
-          if [[ -z $main ]]; then
-            printf '::error::%s answered no sha for refs/heads/main\n' "$remote"
-            printf 'nothing is deployed for %s: a run that cannot tell whether it is current deploys nothing\n' "$GITHUB_SHA"
-            exit 1
-          fi
-          if [[ $main != "$GITHUB_SHA" ]]; then
-            printf '::notice::main is at %s and this run is for %s\n' "$main" "$GITHUB_SHA"
-            printf 'a newer landing has superseded this run; nothing is deployed and nothing is tested\n'
-            printf 'stale=true\n' >>"${GITHUB_OUTPUT:-/dev/null}"
-            exit 0
-          fi
-
-          printf 'main is still at %s; this run deploys and tests it\n' "$GITHUB_SHA"
-          printf 'stale=false\n' >>"${GITHUB_OUTPUT:-/dev/null}"
+        run: release fresh >>"${GITHUB_OUTPUT:-/dev/null}"
 
   # Build the commit main is at and push it. The digest this prints is the
   # landing's identity for the job below; nothing between the two rebuilds it.
@@ -342,8 +272,9 @@ jobs:
     # The base key, as a path the deploy runner mounts, mode 600, inside a home
     # only gt-cloud can read (deploy.yml states why it is a path and never a
     # Forgejo secret). It is a job variable here and not a workflow one so that
-    # the `fresh` and `integration` jobs — which run on the runner that mounts
-    # nothing — do not inherit it.
+    # the `off` and `integration` jobs — which run on the runner that mounts
+    # nothing — do not inherit it, and `fresh`, which runs on the deploy runner
+    # for the `release` binary, declares none.
     env:
       GT_BASE_KEY_FILE: /Users/gt-cloud/.config/gt/base-key.json
     outputs:
@@ -351,7 +282,7 @@ jobs:
       # The other images of GT_IMAGES as NAME=DIGEST pairs; empty for the one-image app.
       images: ${{ steps.push.outputs.images }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # build_push_staging.sh reads origin/main to check that HEAD is on
           # main, and a shallow clone does not carry the remote-tracking ref.
@@ -423,7 +354,7 @@ jobs:
       # for itself. A run that never reaches this job exports nothing.
       url: ${{ steps.up.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # This job needs the tree the scripts and the committed stack settings
           # live in, not the history: nothing here reads a commit.
@@ -494,7 +425,7 @@ jobs:
     # the same bound.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # The app's own integration suite, and the Makefile that runs it, live
           # in this repository; this job reads no commit, so the checkout carries

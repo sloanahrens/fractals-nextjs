@@ -172,7 +172,7 @@ jobs:
           printf 'envs=%s\n' "$envs" >>"$GITHUB_OUTPUT"
           printf 'bringing %s back (%s) as %s, at %s\n' "$GT_APP" "$envs" "${GITHUB_REF#refs/tags/}" "$GITHUB_SHA"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # The release's own tag, `vX.Y.Z`, is what the step below reads the
           # commit out of, and a shallow clone carries no tags beyond the ref
@@ -311,7 +311,7 @@ jobs:
       # below, which tests that service rather than looking one up.
       url: ${{ steps.up.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 
@@ -372,7 +372,7 @@ jobs:
     # suite the same bound.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 
@@ -451,7 +451,7 @@ jobs:
     env:
       GT_BASE_KEY_FILE: /Users/gt-cloud/.config/gt/base-key.json
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 
