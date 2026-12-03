@@ -107,3 +107,60 @@ opening view ([viewLink.ts](../src/lib/viewLink.ts), [viewLinkState.ts](../src/l
 page cannot drift apart ([make-og-previews.mjs](../scripts/make-og-previews.mjs)). The tests for
 this logic sit in `src/lib/__tests__` and `src/__tests__` and run under Vitest in Node
 ([README.md](../README.md)).
+
+## The tests (src/lib/__tests__, src/__tests__, tests)
+
+The unit tier runs under Vitest in Node, with no browser, no canvas package and no network
+([vitest.config.mts](../vitest.config.mts)); `make test` runs it, and `make gate` ends with it
+after the install, lint, typecheck and build. Its tests sit beside the logic in
+`src/lib/__tests__` and in `src/__tests__`. The second directory holds the checks that have no
+in-process seam: the `*-panel.test.ts` files read component source text, because a Node suite
+has no DOM, and the `hygiene/` scanner reads every tracked file for a home path, an
+email-shaped string or a blocked word ([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)).
+
+The integration tier is `tests/integration`, with a config that includes only that directory
+([vitest.integration.config.mts](../vitest.integration.config.mts)). It calls a deployment that
+is already up over HTTP, so it needs the network and a URL: `make integration INTEGRATION_URL=<url>`
+runs it against staging or a container on port 8080, and `make integration-prod PROD_URL=<url>`
+runs the same read-only checks against production
+([deployed.test.ts](../tests/integration/deployed.test.ts)). It is deliberately not in
+`make gate`, which must pass with no network and no deployment to call
+([CLAUDE.md](../CLAUDE.md)). The deploy program has a tier of its own: `make deploy-check` runs
+its Go tests and `go vet`, and it too is outside the gate
+([deploy/README.md](../deploy/README.md)).
+
+## The container image and deploy program (Dockerfile, deploy)
+
+The app ships as a container built by the root `Dockerfile` ([Dockerfile](../Dockerfile)). Both
+of its stages are on `node:22-alpine`: the builder installs the dependencies and runs
+`npm run build`, and the runner copies the standalone server, the static files and `public`,
+then starts `node server.js` as a non-root user. It reads the port from `$PORT`, defaulting to
+8080, and answers `/api/health`; `GIT_SHA` is a build argument the `/api/version` route reads
+back per request. No secret is baked into the image ([README.md](../README.md)).
+
+The program that deploys that image is `deploy/`, a Pulumi program written in Go
+([deploy/README.md](../deploy/README.md)). It reads a stack's `Spec` from `Pulumi.staging.yaml`
+or `Pulumi.prod.yaml` and hands it to `appdeploy.Run` in the `gt.local/devops` library, which
+validates it and creates the Cloud Run service ([main.go](../deploy/main.go)). The release flow
+runs it, never the operator: at a release tag the scripts in `scripts/release/` — a copy of the
+devops repository's own directory, pinned by `deploy/go.mod` — build the image, apply its digest
+to staging and promote the same digest to production. `main_test.go` runs the program under
+Pulumi's mock provider, so its test needs no credential and no network.
+
+## The workflows (.forgejo/workflows)
+
+The workflows are this repository's copies of the devops templates, pinned through
+`deploy/go.mod` ([CLAUDE.md](../CLAUDE.md)); they run on Forgejo and hold no cloud credential.
+[gate.yml](../.forgejo/workflows/gate.yml) is the landing gate: a push to a `land/**` branch
+runs `make gate`. [post-land.yml](../.forgejo/workflows/post-land.yml) runs the same target on
+`main` after a landing, so the town can read main as green or red.
+[staging.yml](../.forgejo/workflows/staging.yml) follows `main`: it builds the commit main is
+at, rolls staging onto that digest, and runs the integration tier against the service; a run
+main has already moved past is skipped rather than reported as success.
+[deploy.yml](../.forgejo/workflows/deploy.yml) runs at a protected `v*` tag only the operator
+pushes: it builds and pushes the image, rolls staging, then promotes the same digest to
+production and checks it. [teardown.yml](../.forgejo/workflows/teardown.yml) runs at a protected
+`teardown-v*` tag and destroys the app's stacks. [up.yml](../.forgejo/workflows/up.yml) runs at
+a protected `up-v<version>` tag and redeploys an image a release already built.
+[health.yml](../.forgejo/workflows/health.yml) is the hourly read-only check that both
+deployments are still serving.
