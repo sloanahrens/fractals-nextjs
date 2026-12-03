@@ -324,7 +324,7 @@ describe("the smoke target", () => {
     // The hourly prod check runs `make smoke PROD_URL=<url>` and devops' app
     // readiness check reads the Makefile for a variable named for the
     // environment, so the variable is the target's, not the script's. The
-    // guard is a prerequisite, as check-staging-url is on `integration`: a run
+    // guard is a prerequisite, as check-integration-url is on `integration`: a run
     // handed no URL is refused before the script is reached, with the name the
     // caller was given.
     expect(target("smoke").prerequisites).toEqual(["check-prod-url"]);
