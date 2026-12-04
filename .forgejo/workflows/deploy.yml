@@ -12,14 +12,18 @@
 # (GT_BASE_KEY_FILE), mint_token.sh turns it into a one-hour token for the app's
 # deployer service account, and every script hands that token to a tool through
 # the environment, never through a command line (scripts/release/README.md).
-# Every job that touches the cloud runs on `runs-on: deploy`: that label is the
-# only runner with the key and a container runtime, and Forgejo restricts it to
-# the app and devops repos (bead B5.4). The ci-base gate runner never sees a
-# credential, and the one job here that runs on it, `prod-integration` (bead
-# dv-jokk.1), is why GT_BASE_KEY_FILE is declared on the four jobs that run on
-# the deploy runner rather than at the top of the file: a workflow-level
-# variable is inherited by every job, and an inherited variable is a key path
-# the job holds (staging.yml states the same rule).
+# The invariant is that no job holds a cloud credential off the deploy runner:
+# every job that names GT_BASE_KEY_FILE, or runs a script that reads it, runs on
+# `runs-on: deploy`, which is the only label with the key and a container
+# runtime and which Forgejo restricts to the app and devops repos (bead B5.4).
+# That is the four jobs build, staging-preview, staging and prod; the ci-base
+# gate runner never sees a credential, and the one job here that runs on it,
+# `prod-integration` (bead dv-jokk.1), holds none — it names no key path, runs
+# no script that reads one, and changes nothing (workflows_test.go,
+# TestDeployHoldsTheKeyOnTheDeployRunnerOnly). That job is also why
+# GT_BASE_KEY_FILE is declared on those four jobs rather than at the top of the
+# file: a workflow-level variable is inherited by every job, and an inherited
+# variable is a key path the job holds (staging.yml states the same rule).
 #
 # Release identity is the digest the first job prints. Every later job deploys
 # that value, prod takes it from the staging job's output, and promote.sh
@@ -79,19 +83,19 @@ concurrency:
 
 env:
   # The app's name, which is its repository's name (pkg/appdeploy Spec.Name, and
-  # the manifest's app field: manifests/fractals.yaml states the rule and why the
-  # two sides of the deploy system have to agree on one name — this job can read
-  # nothing but the repository it runs in, and bootstrap names the app's service
-  # accounts from the manifest). Set GT_APP explicitly when the repository is not
-  # named after the app, which is the case a repository name too long for a GCP
-  # account id forces (manifests/abc.yaml); release_target in
-  # scripts/release/lib.sh refuses anything that is not ^[a-z][a-z0-9-]{1,28}$.
+  # the manifest's app field states the rule and why the two sides of the deploy
+  # system have to agree on one name — this job can read nothing but the
+  # repository it runs in, and bootstrap names the app's service accounts from
+  # the manifest). Set GT_APP explicitly when the repository is not named after
+  # the app, which is the case a repository name too long for a GCP account id
+  # forces (manifests/abc.yaml); release_target in scripts/release/lib.sh
+  # refuses anything that is not ^[a-z][a-z0-9-]{1,28}$.
   GT_APP: ${{ github.event.repository.name }}
   # The app's GCP project. It is not derived from the app's name: the project ID
-  # is fixed when bootstrap creates it, and the first app's is gt-fractals-m4xq where
-  # its name is fractals-nextjs (manifests/fractals.yaml). A release that guessed
-  # gt-<GT_APP> would push an image to a project that does not exist and mint a
-  # token for an account in it.
+  # is fixed when bootstrap creates it, and neither the app's name nor its
+  # repository's determines it. A release that guessed gt-<GT_APP> would push
+  # an image to a project that does not exist and mint a token for an account
+  # in it.
   GT_PROJECT: gt-fractals-m4xq
   # The app's Pulumi program. A release changes one value in it, imageDigest,
   # and the rest of the Spec stays in Pulumi.<env>.yaml (bead B4.5).
@@ -170,7 +174,7 @@ jobs:
           fi
           printf 'release %s at %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # build_push.sh refuses a checkout that is not exactly at the tag, and
           # that check wants the tag's own ref rather than a shallow clone. The
@@ -266,7 +270,7 @@ jobs:
     env:
       GT_BASE_KEY_FILE: /Users/gt-cloud/.config/gt/base-key.json
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -347,7 +351,7 @@ jobs:
       images: ${{ needs.build.outputs.images }}
       url: ${{ steps.up.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -406,7 +410,7 @@ jobs:
     outputs:
       url: ${{ steps.promote.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -432,8 +436,8 @@ jobs:
       # It has to be the stack's *state* and not its config: the staging job
       # pins the digest with `pulumi config set imageDigest`, which writes a file
       # in that job's own checkout — a job's workspace, which this job does not
-      # share and which is never committed — so the first real release
-      # (fractals-nextjs, 2026-10-08) failed here with `configuration key
+      # share and which is never committed — so the first real release this
+      # workflow made (2026-10-08) failed here with `configuration key
       # 'imageDigest' not found for stack 'staging'`. Stack state lives in the
       # backend every job of a release can read, and the Cloud Run service the
       # stack applied records the image it is running; staged_digest.sh reads
@@ -532,7 +536,7 @@ jobs:
     # same suite, so a service that never settles cannot hold a runner past it.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           # The app's own suite and the Makefile that runs it are in this
           # repository at the tag; this job reads no history and leaves no token
