@@ -1,0 +1,5 @@
+# The Pulumi project of the app's workload on the job host. The name is the app
+# name: the keys in Pulumi.kind.yaml are namespaced by it.
+name: fractals-nextjs
+runtime: go
+description: The fractals web service on the local kind cluster's apps tenant
