@@ -222,6 +222,15 @@ func TestProgramDeploysTheConfiguredApp(t *testing.T) {
 	if got := numberProp(t, httpGet, "port"); got != port {
 		t.Errorf("the startup probe port is %v, want %v", got, port)
 	}
+	// Cloud Run's own defaults give a revision about 30 s to start, which has
+	// failed a rollout here: the library has to state a longer window.
+	probe := objectProp(t, container, "startupProbe")
+	if got := numberProp(t, probe, "periodSeconds") * numberProp(t, probe, "failureThreshold"); got != 180 {
+		t.Errorf("the startup probe allows %v seconds, want 180", got)
+	}
+	if got := numberProp(t, probe, "timeoutSeconds"); got != 5 {
+		t.Errorf("each startup probe request may take %v seconds, want 5", got)
+	}
 	if got := containerEnvs(t, container); len(got) != 0 {
 		t.Errorf("the container is started with %v, want no environment variables: the stack config holds no deployedAt", got)
 	}
