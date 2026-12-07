@@ -106,6 +106,15 @@ hold, or one that resolves to no digest at all, is a refusal that names the tag
 and leaves stdout empty — an empty value is one `promote.sh` would skip its
 comparison for. It deploys nothing and changes nothing.
 
+## Static apps
+
+A static app (a site of files, with no image) does not use these scripts for its
+publish and promote steps. The `release` command does: `release static publish`,
+`release static promote` and `release static verify`, called by
+`workflows/staging-static.yml` and `workflows/deploy-static.yml`. Their flags,
+the digest rule and what a static app repo carries are described under **Static
+apps** in `workflows/README.md`.
+
 ## The commit an image carries
 
 Both builds hand the commit they built to `docker build` as `--build-arg
@@ -114,10 +123,10 @@ GIT_SHA=<40 hex commit>`: the tag's own commit for `build_push.sh`, and HEAD for
 `main-<12 hex>` after. The image therefore carries the identity of the commit it
 was built from, and the service it becomes can report it: the integration tier
 reads `/api/version` and fails when it does not name the commit just built
-(`~/gt/docs/plans/2026-10-08-automated-release-design.md`, section 2). The value
-is checked against `^[0-9a-f]{40}$` before it reaches `docker`, so a build that
-cannot read a commit stops with that message instead of publishing an image
-whose identity no service could confirm.
+(`workflows/README.md`, `staging.yml` section, "The integration tier"
+paragraph). The value is checked against `^[0-9a-f]{40}$` before it reaches
+`docker`, so a build that cannot read a commit stops with that message instead
+of publishing an image whose identity no service could confirm.
 
 **An app repo has to declare it to receive it.** A build-arg reaches the image
 only through the Dockerfile that consumes it, so the app's Dockerfile declares
@@ -131,12 +140,13 @@ The run summary (step 7) is the workflow's job: it records the tag, commit and
 digest from the outputs below.
 
 `wait_version.sh` is the check the integration job of `staging.yml` runs
-(`docs/plans/2026-10-08-automated-release-design.md`, section 2). It polls the
-app's version endpoint on the deployed service URL until the commit it reports
-is the one the job deployed. Its three exit codes are the three answers a job
-log has to tell apart: 0 the service reports the deployed commit, 1 the timeout
-ran out while it reports another one — a deploy that did not take, or a landing
-that superseded this one — and 2 no usable answer at all. It is `health.sh`'s
+(`workflows/README.md`, `staging.yml` section, "The integration tier"
+paragraph). It polls the app's version endpoint on the deployed service URL
+until the commit it reports is the one the job deployed. Its three exit codes
+are the three answers a job log has to tell apart: 0 the service reports the
+deployed commit, 1 the timeout ran out while it reports another one — a deploy
+that did not take, or a landing that superseded this one — and 2 no usable
+answer at all. It is `health.sh`'s
 sibling, and it exists for the same reason health.sh does: the integration
 result is what the release bot reads as "this commit is green on staging", and a
 health check cannot say which commit is serving.

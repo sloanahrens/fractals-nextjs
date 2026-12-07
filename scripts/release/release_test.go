@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	gcp "gt.local/devops/internal/gcp"
+	"gt.local/devops/internal/gcpnames"
 	"gt.local/devops/pkg/manifest"
 )
 
@@ -29,7 +29,7 @@ import (
 // wizard was authored in. Both are assembled at run time because this file
 // lives under scripts/release and would otherwise trip the scan it performs
 // (the same trick as ops/ops_test.go).
-var forbidden = []string{"/Users/" + "s" + "loan", "claude-" + "501"}
+var forbidden = []string{"/Users/" + "sloan", "claude-" + "501"}
 
 // commands are every script in this directory that is a command, in the order a
 // first release uses them: the one-time stack creation init_stack.sh (bead
@@ -379,7 +379,7 @@ func TestTheReleaseScriptsImpersonateTheAccountBootstrapCreates(t *testing.T) {
 	}
 
 	got := strings.TrimSpace(string(out))
-	want := gcp.DeployerServiceAccountEmail(m.App, m.Project)
+	want := gcpnames.DeployerServiceAccountEmail(m.App, m.Project)
 	if got != want {
 		t.Errorf("the release scripts impersonate %q, want %q, the account bootstrap creates from the same manifest", got, want)
 	}
