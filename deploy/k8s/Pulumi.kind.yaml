@@ -1,0 +1,7 @@
+# The kind stack's committed configuration, which `jobhost deploy` reads: the
+# app's name and one image.<name> key per image. The digest is a placeholder:
+# deploy replaces it with the one the registry reports for the tag, and also
+# sets env and kubeContext.
+config:
+  fractals-nextjs:app: fractals-nextjs
+  fractals-nextjs:image.app: forgejo:3000/bot-registry/fractals-nextjs/app@sha256:0000000000000000000000000000000000000000000000000000000000000000
