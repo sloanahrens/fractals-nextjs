@@ -253,6 +253,44 @@ assert_no_token_value() {
   fi
 }
 
+# assert_key_modes_admitted MODE... and assert_key_modes_refused MODE... run
+# mint_token.sh against the base key at each MODE and assert the permission
+# check's verdict. Together they pin require_key_file's mask: a key its group
+# can read is as exposed as one other can read, and the Go port of the same
+# check refuses both (creds.go, perm&0o077). A failing row names its mode, so a
+# red run says which permission bit the check let through or refused. The
+# modes are arguments rather than a test per mode because the scripts ratchet
+# (internal/testpolicy/scripts.txt) lets the file that holds them only shrink.
+# shellcheck disable=SC2154  # status and output are set by bats's run
+assert_key_modes_admitted() {
+  local mode
+  for mode in "$@"; do
+    chmod "$mode" "$KEY_FILE"
+    run "$RELEASE_DIR/mint_token.sh" --app "$APP" --key-file "$KEY_FILE" --dry-run
+    [ "$status" -eq 0 ] || {
+      printf 'a key at mode %s was refused:\n%s\n' "$mode" "$output" >&2
+      return 1
+    }
+  done
+}
+
+# shellcheck disable=SC2154  # status and output are set by bats's run
+assert_key_modes_refused() {
+  local mode
+  for mode in "$@"; do
+    chmod "$mode" "$KEY_FILE"
+    run "$RELEASE_DIR/mint_token.sh" --app "$APP" --key-file "$KEY_FILE"
+    [ "$status" -ne 0 ] || {
+      printf 'a key at mode %s was admitted\n' "$mode" >&2
+      return 1
+    }
+    [[ $output == *"readable by group or other"* ]] || {
+      printf 'a key at mode %s was refused for another reason:\n%s\n' "$mode" "$output" >&2
+      return 1
+    }
+  done
+}
+
 # deployer_adc_url prints the impersonation URL the ADC file has to carry for
 # the app the tests release: exactly the account lib.sh's deployer_sa names, in
 # the one form Go's ADC loader accepts for an impersonated_service_account

@@ -62,13 +62,12 @@ setup() {
   [[ $output == *"between 1 and 3600"* ]]
 }
 
-@test "refuses a key file that group or other can read" {
-  chmod 644 "$KEY_FILE"
+@test "refuses a key file its group or other can read (640, 660, 604, 644)" {
+  assert_key_modes_refused 640 660 604 644
+}
 
-  run "$RELEASE_DIR/mint_token.sh" --app "$APP" --key-file "$KEY_FILE"
-
-  [ "$status" -ne 0 ]
-  [[ $output == *"readable by group or other"* ]]
+@test "admits a key file only its owner can read (400)" {
+  assert_key_modes_admitted 400
 }
 
 @test "refuses a key file that is not there" {
