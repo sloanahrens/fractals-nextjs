@@ -67,7 +67,8 @@ RUN chown -R nextjs:nodejs /app
 
 # Switch to non-root user for security
 # All subsequent commands will run as this user
-USER nextjs
+# A number, not the name: the apps tenant's runAsNonRoot check cannot prove a name is not root
+USER 1001:1001
 
 # GIT_SHA: the commit this image was built from, passed by the release build as
 # --build-arg GIT_SHA=<commit> and read back per request by /api/version. It is
