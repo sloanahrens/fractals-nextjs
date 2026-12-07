@@ -121,7 +121,9 @@ jobs:
             # The bot can push only into its own namespace: the app owner's gets a 401
             # (claude-beu.1, dv-yiuh). <app> is the repository name without its owner.
             ref="forgejo:3000/bot-registry/${GITHUB_REPOSITORY#*/}/$name:$GITHUB_REF_NAME"
-            docker build --file "$dockerfile" --tag "$ref" .
+            # GIT_SHA is the tag's commit, so the image can report it. A Dockerfile
+            # with no ARG GIT_SHA still builds.
+            docker build --file "$dockerfile" --tag "$ref" --build-arg GIT_SHA="$GITHUB_SHA" .
             # The capture holds what docker push wrote; a failed push prints it
             # before the step fails, so the cause is in the log.
             pushed="$(docker push "$ref")" || {
