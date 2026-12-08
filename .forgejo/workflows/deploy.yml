@@ -2,16 +2,15 @@
 # implements is docs/design.md, section 6).
 #
 # Copy this file into an app repo as .forgejo/workflows/deploy.yml. It runs the
-# release scripts the app repo carries at the tagged commit (scripts/release/,
-# copied from this repo — workflows/README.md says which revision and why), one
+# `release` binary the deploy image carries at the tagged commit, one
 # job per phase of the release flow: build and push the tag, preview staging,
 # deploy the tag's digest to staging, promote that same digest to prod, and run
 # the app's own integration tier against prod.
 #
 # Nothing here holds a credential. The base key is a file on the deploy runner
-# (GT_BASE_KEY_FILE), mint_token.sh turns it into a one-hour token for the app's
+# (GT_BASE_KEY_FILE), `release mint-token` turns it into a one-hour token for the app's
 # deployer service account, and every script hands that token to a tool through
-# the environment, never through a command line (scripts/release/README.md).
+# the environment, never through a command line.
 # The invariant is that no job holds a cloud credential off the deploy runner:
 # every job that names GT_BASE_KEY_FILE, or runs a script that reads it, runs on
 # `runs-on: deploy`, which is the only label with the key and a container
@@ -26,7 +25,7 @@
 # variable is a key path the job holds (staging.yml states the same rule).
 #
 # Release identity is the digest the first job prints. Every later job deploys
-# that value, prod takes it from the staging job's output, and promote.sh
+# that value, prod takes it from the staging job's output, and `release promote`
 # refuses anything that differs from what staging proved — so nothing between
 # staging and prod can rebuild or re-tag the image.
 #
@@ -35,7 +34,7 @@
 # and the commit that tag points at has to be one main carries. The tag name
 # alone cannot decide the second — a token allowed to push tags can put a `v*`
 # tag on any commit — so a release is only ever a commit main has landed, which
-# is the same rule build_push_staging.sh enforces for a landing. The build job
+# is the same rule the landing build enforces. The build job
 # states both checks where they run.
 #
 # Each checkout sets persist-credentials: false. The checkout is the one thing
@@ -88,7 +87,7 @@ env:
   # repository it runs in, and bootstrap names the app's service accounts from
   # the manifest). Set GT_APP explicitly when the repository is not named after
   # the app, which is the case a repository name too long for a GCP account id
-  # forces (manifests/abc.yaml); release_target in scripts/release/lib.sh
+  # forces (manifests/abc.yaml); the release binary
   # refuses anything that is not ^[a-z][a-z0-9-]{1,28}$.
   GT_APP: ${{ github.event.repository.name }}
   # The app's GCP project. It is not derived from the app's name: the project ID
@@ -104,9 +103,8 @@ env:
   GT_HEALTH_PATH: /api/health
   # The images the app releases, from its registry entry's `images:` (apps/<app>.yaml,
   # printed as GT_IMAGES by `appsctl env`). `app` is the one image built from
-  # Dockerfile at the app's own registry path; the scripts read this variable
-  # themselves, so naming more builds and pins more (scripts/release/lib.sh,
-  # "Named images").
+  # Dockerfile at the app's own registry path; the release binary reads this
+  # variable itself, so naming more builds and pins more.
   GT_IMAGES: app
 
 jobs:
@@ -127,7 +125,7 @@ jobs:
     # releases: p95 12s (a cold one is 26s) and a floor of five minutes by the
     # rule. The bead names 20 for it and it is the same number here, for the
     # same reason: the step inside it carries an eight-minute bound and one
-    # automatic retry (scripts/release/build_push.sh, lib.sh), and this job has
+    # automatic retry, and this job has
     # to hold two of those plus the checkout and the token.
     timeout-minutes: 20
     # The base key, as a path: the deploy runner mounts it mode 600 inside a home
@@ -155,11 +153,11 @@ jobs:
       # in a script, so that a run which is not a release never reaches the
       # first cloud call. It checks the whole ref, not the name: a branch named
       # `v1.2.3` passes the name check require_release_tag makes in
-      # build_push.sh, and a branch is exactly the ref a worker can push.
+      # the release build, and a branch is exactly the ref a worker can push.
       #
       # What makes this step a control rather than a comment is the other half:
       # no push can put another copy of this file on a branch. That is the
-      # branch protection rule scripts/verify_forgejo_protection.sh verifies
+      # branch protection rule the protection check verifies
       # under workflow.protection (docs/design.md, section 6.1).
       #
       # This is the first of the two ref checks the build makes. It reads the
@@ -176,7 +174,7 @@ jobs:
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          # build_push.sh refuses a checkout that is not exactly at the tag, and
+          # the release build refuses a checkout that is not exactly at the tag, and
           # that check wants the tag's own ref rather than a shallow clone. The
           # step after this one compares the tag's commit with main, which is a
           # read of origin/main: only a full-history checkout carries it.
@@ -190,7 +188,7 @@ jobs:
       # this file is the code the deploy runner executes with a cloud
       # credential in scope. Requiring the commit to be one main carries is what
       # ties a release to the commits that passed the landing gate, and
-      # build_push_staging.sh applies the same rule, through the same git read,
+      # the landing build applies the same rule, through the same git read,
       # to a landing.
       #
       # origin/main here is the checkout's own remote-tracking ref: the checkout
@@ -231,7 +229,7 @@ jobs:
           # The capture holds what the script writes on stdout, and a failure
           # ends the step at the assignment, before the print below can show
           # any of it: print what it wrote, then fail with its own status.
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -245,7 +243,7 @@ jobs:
           TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          out="$(scripts/release/build_push.sh --tag "$GITHUB_REF_NAME" --token-file "$TOKEN_FILE")" || {
+          out="$(release build-push --tag "$GITHUB_REF_NAME" --token-file "$TOKEN_FILE")" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -279,7 +277,7 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -295,7 +293,7 @@ jobs:
           TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          out="$(scripts/release/preview.sh --env staging --digest "$DIGEST" --token-file "$TOKEN_FILE")" || {
+          out="$(release preview --env staging --digest "$DIGEST" --token-file "$TOKEN_FILE")" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -322,10 +320,9 @@ jobs:
   # Step 5 of the flow: apply the tag's digest to staging and check its health.
   # No environment, and nothing waits in front of this job: the tag push in step
   # 1 is the release's authorization and the preview above is the record of what
-  # it does (docs/design.md, section 6.1). Nothing here rebuilds: up.sh deploys
-  # the digest the build job printed and the preview above described, and it
-  # runs with --skip-preview so there is no second, unread plan of the same
-  # change.
+  # it does (docs/design.md, section 6.1). Nothing here rebuilds: `release up`
+  # deploys the digest the build job printed and the preview above described,
+  # and applies with no preview of its own, so nothing is planned a second time.
   #
   # A failed health check fails this job and stops the release. Nothing is
   # rolled back: recovery is redeploying the previous digest through this same
@@ -360,7 +357,7 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -376,7 +373,7 @@ jobs:
           TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          out="$(scripts/release/up.sh --env staging --digest "$DIGEST" --token-file "$TOKEN_FILE")" || {
+          out="$(release up --env staging --digest "$DIGEST" --token-file "$TOKEN_FILE")" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -387,11 +384,11 @@ jobs:
       - name: Check the staging service answers on its health path
         env:
           URL: ${{ steps.up.outputs.url }}
-        run: scripts/release/health.sh --url "$URL" --health-path "$GT_HEALTH_PATH"
+        run: release health --url "$URL" --health-path "$GT_HEALTH_PATH"
 
   # Step 6 of the flow: the same digest in prod. This job carries no
   # environment and no preview job of its own: prod gets the plan staging
-  # already ran under the tag's authorization, and promote.sh refuses a digest
+  # already ran under the tag's authorization, and `release promote` refuses a digest
   # that is not the one the staging stack holds, so "prod runs what staging
   # proved" is checked rather than assumed (docs/design.md, section 6.1).
   prod:
@@ -419,7 +416,7 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -428,7 +425,7 @@ jobs:
           printf '%s\n' "$out" | grep -E '^[a-z_]+=' >>"$GITHUB_OUTPUT"
 
       # The digest staging actually runs, read back out of what Pulumi recorded
-      # for its stack rather than assumed from the job output. promote.sh
+      # for its stack rather than assumed from the job output. `release promote`
       # refuses a digest that differs from this one, so "prod gets the image
       # staging proved" is a check against the stack itself and not against a
       # value both jobs happen to share.
@@ -440,17 +437,17 @@ jobs:
       # workflow made (2026-10-08) failed here with `configuration key
       # 'imageDigest' not found for stack 'staging'`. Stack state lives in the
       # backend every job of a release can read, and the Cloud Run service the
-      # stack applied records the image it is running; staged_digest.sh reads
+      # stack applied records the image it is running; `release staged-digest` reads
       # that, and refuses a stack with no service, more than one, or an image
-      # that is a tag — an empty read would leave promote.sh's --staging-digest
-      # unset, and promote.sh skips the comparison when it is empty.
+      # that is a tag — an empty read would leave release promote's --staging-digest
+      # unset, and release promote skips the comparison when it is empty.
       - name: Read the digest the staging stack is running
         id: staged
         env:
           TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          out="$(scripts/release/staged_digest.sh --env staging --token-file "$TOKEN_FILE")" || {
+          out="$(release staged-digest --env staging --token-file "$TOKEN_FILE")" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -467,7 +464,7 @@ jobs:
           TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          out="$(scripts/release/promote.sh "$DIGEST" --staging-digest "$STAGING_DIGEST" --token-file "$TOKEN_FILE")" || {
+          out="$(release promote "$DIGEST" --staging-digest "$STAGING_DIGEST" --token-file "$TOKEN_FILE")" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -478,7 +475,7 @@ jobs:
       - name: Check the prod service answers on its health path
         env:
           URL: ${{ steps.promote.outputs.url }}
-        run: scripts/release/health.sh --url "$URL" --health-path "$GT_HEALTH_PATH"
+        run: release health --url "$URL" --health-path "$GT_HEALTH_PATH"
 
       # Step 7 of the flow: the run summary, which is where a release is read
       # from afterwards. There is no approval to record on this instance, so the
@@ -509,11 +506,21 @@ jobs:
             printf 'so the tag push above is the release authorization (docs/design.md, section 6.1).\n'
           } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 
+  # The version wait (bead dv-hi2vh): a health check is not this fact.
+  version:
+    runs-on: deploy
+    needs: prod
+    timeout-minutes: 10
+    steps:
+      - env:
+          PROD_URL: ${{ needs.prod.outputs.url }}
+        run: release wait-version --url "$PROD_URL" --sha "$GITHUB_SHA"
+
   # Step 8 of the flow, and the last (bead dv-jokk.1): the app's own integration
   # tier against prod, so "this release is green" is a fact about the commit the
   # tag names and not about whatever prod happens to serve when a sweep fires.
-  # It is staging.yml's integration job one environment later: wait for the
-  # service to report the tag's commit, then run the app's own make target
+  # It is staging.yml's integration job one environment later: once `version`
+  # has seen the tag's commit on prod, it runs the app's own make target
   # against it. The target is `integration-prod` and not `integration`, because
   # the staging suite may write to the service it tests and prod's is read-only.
   #
@@ -530,10 +537,7 @@ jobs:
   # and a rename would read as "no prod integration ran".
   prod-integration:
     runs-on: ci-base
-    needs: prod
-    # The version wait polls for up to 300s by default and the app's suite is the
-    # app's own. The bound is the one staging.yml, up.yml and health.yml give the
-    # same suite, so a service that never settles cannot hold a runner past it.
+    needs: [prod, version]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -542,18 +546,6 @@ jobs:
           # repository at the tag; this job reads no history and leaves no token
           # in .git/config behind it.
           persist-credentials: false
-
-      # A health check is not this fact: a revision that answers on its health
-      # path can still be the one before it. wait_version.sh exits 1 when prod
-      # reports another commit and 2 when it never answers, and both fail the
-      # job. GITHUB_SHA is the commit the tag points at, which the build job
-      # proved is one main carries.
-      - name: Wait for prod to report the commit this release names
-        env:
-          PROD_URL: ${{ needs.prod.outputs.url }}
-        run: |
-          set -euo pipefail
-          scripts/release/wait_version.sh --url "$PROD_URL" --sha "$GITHUB_SHA"
 
       # Both values reach make as command-line variables and through the
       # environment, never as text interpolated into the script, so a suite
