@@ -129,8 +129,8 @@ jobs:
           set -euo pipefail
           # The whole ref, not the tag name: a branch is exactly the ref a worker
           # can push, and a branch named `teardown-v1.2.3` is a branch. The shape
-          # is the one require_release_tag accepts in scripts/release/lib.sh,
-          # behind the `teardown-` prefix this flow adds, rather than the looser
+          # is the one the release flow requires of its own `v*` tags, behind the
+          # `teardown-` prefix this flow adds, rather than the looser
           # `teardown-v[0-9]*` glob a case statement would allow.
           prod_re='^refs/tags/teardown-v[0-9]+\.[0-9]+\.[0-9]+-prod(-[0-9]+)?$'
           staging_re='^refs/tags/teardown-v[0-9]+\.[0-9]+\.[0-9]+-staging(-[0-9]+)?$'
@@ -197,10 +197,10 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          # The capture holds what the script writes on stdout, and a failure
+          # The capture holds what the command writes on stdout, and a failure
           # ends the step at the assignment, before the print below can show
           # any of it: print what it wrote, then fail with its own status.
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -208,35 +208,25 @@ jobs:
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -E '^[a-z_]+=' >>"$GITHUB_OUTPUT"
 
-      # The destroy itself. scripts/release/ has no destroy script — B5.2's six
-      # scripts cover the release flow, which has no delete in it — so the step
-      # below runs `pulumi destroy` and sources lib.sh for the stack name, the
-      # state backend and the token handling, rather than deriving the same
-      # three things a second time here (scripts/release/lib.sh).
+      # The destroy itself. `release destroy` owns the stack name, the state
+      # backend and the token handling, so the delete cannot drift from the
+      # names the deploy used.
       #
-      # `--preview-only` is the whole point of this job: the plan is written to
-      # a file and shown to the human before anything is deleted.
+      # `--preview-only` is the whole point of this job: the command runs
+      # `pulumi destroy --preview-only --diff` and writes the plan to the file
+      # named here, and the plan is shown to the human before anything is
+      # deleted.
       - name: Preview the destroys
         id: plan
         env:
           ENVS: ${{ steps.ref.outputs.envs }}
-          TOKEN_FILE: ${{ steps.token.outputs.token_file }}
+          GT_TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          . scripts/release/lib.sh
           work="${RUNNER_TEMP:-/tmp}"
-          # release_target first, every time: it is what derives BACKEND_URL,
-          # and pulumi_env exports that (lib.sh). Calling pulumi_env before it
-          # would read an unset variable and stop the step before it previews
-          # anything.
           # ENVS is the fixed list the ref guard wrote, split on purpose.
           for env_name in $ENVS; do
-            ENV_NAME="$env_name"
-            release_target
-            pulumi_env "$TOKEN_FILE"
-            step "Previewing the destroy of $STACK"
-            run pulumi destroy --preview-only --diff --stack "$STACK" --cwd "$STACK_DIR" \
-              | tee "$work/destroy-$env_name.diff"
+            release destroy --env "$env_name" --preview-only --preview-file "$work/destroy-$env_name.diff"
           done
           printf 'work=%s\n' "$work" >>"$GITHUB_OUTPUT"
 
@@ -290,7 +280,7 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -303,17 +293,10 @@ jobs:
       # holds both the dependency and the guard in place.
       - name: Destroy the staging stack
         env:
-          GT_ENV: staging
-          TOKEN_FILE: ${{ steps.token.outputs.token_file }}
+          GT_TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          . scripts/release/lib.sh
-          release_target
-          pulumi_env "$TOKEN_FILE"
-          step "Destroying $STACK"
-          run pulumi destroy --yes --skip-preview --stack "$STACK" --cwd "$STACK_DIR"
-          step "What is left in $STACK"
-          run pulumi stack --show-urns --stack "$STACK" --cwd "$STACK_DIR"
+          release destroy --env staging
 
   # The second delete, for the stack that was serving traffic. It runs only
   # after staging is gone, and its plan is the prod half of the preview above:
@@ -351,7 +334,7 @@ jobs:
         id: token
         run: |
           set -euo pipefail
-          out="$(scripts/release/mint_token.sh)" || {
+          out="$(release mint-token)" || {
             status=$?
             printf '%s\n' "$out"
             exit "$status"
@@ -361,14 +344,7 @@ jobs:
 
       - name: Destroy the prod stack
         env:
-          GT_ENV: prod
-          TOKEN_FILE: ${{ steps.token.outputs.token_file }}
+          GT_TOKEN_FILE: ${{ steps.token.outputs.token_file }}
         run: |
           set -euo pipefail
-          . scripts/release/lib.sh
-          release_target
-          pulumi_env "$TOKEN_FILE"
-          step "Destroying $STACK"
-          run pulumi destroy --yes --skip-preview --stack "$STACK" --cwd "$STACK_DIR"
-          step "What is left in $STACK"
-          run pulumi stack --show-urns --stack "$STACK" --cwd "$STACK_DIR"
+          release destroy --env prod
