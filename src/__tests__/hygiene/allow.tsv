@@ -23,14 +23,6 @@ deploy/params.json	home path	d591f3b3b011210626fb6697dd974e9f32dbcf8886dfb350154
 .forgejo/workflows/deploy.yml	home path	533de1d9523278f2fdd02db6a46a1b211cc0dcd32dc84e04575e8d13ebdbd28a	the cloud runner's base-key path; not a personal home path (class 3)
 .forgejo/workflows/staging.yml	home path	533de1d9523278f2fdd02db6a46a1b211cc0dcd32dc84e04575e8d13ebdbd28a	the cloud runner's base-key path; not a personal home path (class 3)
 #
-# The deploy service account's address, asserted literally by the release
-# check: class 3, and not a person's address.
-scripts/release/release_test.go	email	7a47ad2116621d6d4a2ab53c87adfe650c9625ac437c3303952f7c1c38ee3405	the deploy service account's address in the release check (class 3)
-#
-# The same release check holds the operator's name, in pieces it joins at run
-# time to prove the scan refuses it: the value never appears in a report.
-scripts/release/release_test.go	blocked word	ccc3c57640280c64f3d4ee1c9e50e02e25cc34d7a6e3c021fcc55690cf656113	the name the release check assembles to test its own scan (class 3)
-#
 # Tracked binary assets, excused by path. Binary content is never scanned.
 public/og-card-2.png	binary file		tracked image asset; binary content is never scanned
 public/og/burning-ship-among-the-masts.jpg	binary file		tracked image asset; binary content is never scanned

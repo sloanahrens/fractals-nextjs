@@ -149,12 +149,13 @@ the release flow are described in `docs/architecture.md`, and `deploy/README.md`
 covers the stack config and the variables the app reads at deploy time
 (`src/lib/version.ts`).
 
-`scripts/release/**` and `.forgejo/workflows/**` are this app's own copies of the
-devops templates, pinned through the deploy library in `deploy/go.mod`. They have
-been edited here since they were first copied (the `integration` job is one such
-change) and `GT_BASE_KEY_FILE` is written into each workflow, so check them
-rather than assuming they match. Change them only for a deliberate release-flow
-change.
+`.forgejo/workflows/**` is this app's own copy of the devops templates, pinned
+through the deploy library in `deploy/go.mod`; the release workflows run
+`release` from the runner image, so no copy of the scripts lives here. The
+workflows have been edited here since they were first copied (the `integration`
+job is one such change) and `GT_BASE_KEY_FILE` is written into each workflow, so
+check them rather than assuming they match. Change them only for a deliberate
+release-flow change.
 
 ## Pointers
 

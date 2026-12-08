@@ -12,15 +12,9 @@
 # body, and holds no credential. The two do not overlap: a 2xx from here says a
 # path is served, not that what it serves is right.
 #
-# It lives in scripts/, not in scripts/release/ beside the checks it resembles.
-# That directory is a copy of the devops repository's release scripts, refreshed
-# byte for byte, and its bats suite pins the set of files in it (tests/
-# usage.bats): a check this app wants, living there, would either be deleted by
-# the next refresh or would need the vendored test edited to survive it. What it
-# does share with that directory is called rather than copied -- the health path
-# is health.sh's, where "wait out a revision that is still coming up" already
-# lives, and a health check that failed here should fail the way a release's
-# does.
+# The release workflows call `release` from the runner image, so this app keeps
+# no copy of the devops release scripts and the health wait below is this
+# script's own: a check that fails here fails the way a release's does.
 #
 # Usage:
 #   smoke.sh --url https://... [--health-path /api/health]
@@ -37,22 +31,17 @@
 set -euo pipefail
 SCRIPT_NAME=${0##*/}
 
-# Both of these are read by the script wherever it was invoked from: smoke.sh is
-# run through its own path, never relative to the caller's working directory.
-DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-HEALTH_SH="$DIR/release/health.sh"
-
 URL=${GT_SERVICE_URL:-}
 # /api/health is this app's own health route, the one the container contract
 # names (CLAUDE.md, and the deploy program's spec), so it is the default of a
 # check of this app. --health-path is for a service that answers elsewhere.
 HEALTH_PATH=${GT_HEALTH_PATH:-/api/health}
-# The health wait is health.sh's, and it is the short one here: a smoke check is
-# typed at a service that is already serving, so the 120s a release gives a
-# fresh revision would be a stall, not patience. The paths after it get one
-# attempt each. Against a service that answers, the run is a second or two; the
-# defaults are chosen so that even a host that swallows every request -- the one
-# case where each path waits out its timeout -- stays near a minute.
+# The health wait is the short one here: a smoke check is typed at a service
+# that is already serving, so the 120s a release gives a fresh revision would be
+# a stall, not patience. The paths after it get one attempt each. Against a
+# service that answers, the run is a second or two; the defaults are chosen so
+# that even a host that swallows every request -- the one case where each path
+# waits out its timeout -- stays near a minute.
 HEALTH_TIMEOUT=${GT_HEALTH_TIMEOUT:-30}
 HEALTH_INTERVAL=${GT_HEALTH_INTERVAL:-5}
 ATTEMPT_TIMEOUT=${GT_ATTEMPT_TIMEOUT:-10}
@@ -150,8 +139,6 @@ done
 ((HEALTH_INTERVAL >= 1)) || die "health interval must be at least 1 second"
 ((ATTEMPT_TIMEOUT >= 1)) || die "attempt timeout must be at least 1 second"
 
-[[ -x $HEALTH_SH ]] || die "the health helper is not executable: $HEALTH_SH"
-
 # curl is what every check here runs, and it has to be answered for now: the
 # status capture below drops curl's exit code on purpose, because a refused
 # connection is a finding rather than a crash, so a machine without curl would
@@ -185,31 +172,39 @@ smoke_fail() {
   failed=$((failed + 1))
 }
 
-# check_health asks health.sh, which retries and is where the app's health
-# contract is already written down. Its output is passed through on success --
-# its health=ok line is the run's evidence -- and on failure its own last line,
-# which says what it saw, becomes this script's reason: one failure with one
-# explanation, rather than a health check reported twice.
+# check_health polls the health path until it answers 2xx or the timeout runs
+# out. It prints the health=ok line on success -- the run's evidence -- and on
+# failure the last status it saw becomes this script's reason: one failure with
+# one explanation, rather than a health check reported twice.
 check_health() {
-  local -a args=(--url "$URL" --health-path "$HEALTH_PATH"
-    --timeout "$HEALTH_TIMEOUT" --interval "$HEALTH_INTERVAL"
-    --attempt-timeout "$ATTEMPT_TIMEOUT")
-  local out
-  dry_run && args+=(--dry-run)
+  local target="$URL$HEALTH_PATH" status='' started=$SECONDS attempt=0
   checks=$((checks + 1))
 
-  if out=$("$HEALTH_SH" "${args[@]}" 2>&1); then
-    printf '%s\n' "$out"
+  if dry_run; then
+    run curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+      --max-time "$ATTEMPT_TIMEOUT" "$target"
+    note "would poll $target every ${HEALTH_INTERVAL}s for up to ${HEALTH_TIMEOUT}s"
     return 0
   fi
 
-  # A failed health check ends with health.sh's own error line, and that line is
-  # this script's reason for failing the path. Everything before it -- the
-  # attempts it made and the status each one saw -- is printed here, so the
-  # section that asked the question says what came back, and the reason itself
-  # is printed once, with the run's other failures.
-  smoke_fail "$HEALTH_PATH" "$(printf '%s\n' "$out" | tail -n 1)"
-  printf '%s\n' "$out" | sed '$d'
+  while :; do
+    attempt=$((attempt + 1))
+    # A refused connection or a timeout is a retry, not a crash: curl's exit
+    # code is dropped and only the HTTP status decides.
+    status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+      --max-time "$ATTEMPT_TIMEOUT" "$target" 2>/dev/null || true)
+    case $status in
+    2??)
+      note "health=ok url=$target status=$status attempts=$attempt seconds=$((SECONDS - started))"
+      return 0
+      ;;
+    esac
+    note "attempt $attempt: ${status:-no response}"
+    ((SECONDS - started + HEALTH_INTERVAL <= HEALTH_TIMEOUT)) || break
+    sleep "$HEALTH_INTERVAL"
+  done
+
+  smoke_fail "$HEALTH_PATH" "last status ${status:-no response} from $target after $((SECONDS - started))s"
   return 1
 }
 
@@ -227,10 +222,10 @@ check_path() {
   fi
 
   # A refused connection or a timeout is not a crash: curl's exit code is
-  # dropped for the same reason health.sh drops it, and what it wrote to
-  # --write-out is the finding. curl reports `000` when no response arrived at
-  # all -- refused, unresolved, or timed out -- which is not a status any server
-  # sent, so it is reported as no answer rather than as a status of zero.
+  # dropped on purpose, and what it wrote to --write-out is the finding. curl
+  # reports `000` when no response arrived at all -- refused, unresolved, or
+  # timed out -- which is not a status any server sent, so it is reported as no
+  # answer rather than as a status of zero.
   status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
     --max-time "$ATTEMPT_TIMEOUT" "$URL$path" 2>/dev/null || true)
   status=${status:-000}

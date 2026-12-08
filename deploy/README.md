@@ -87,24 +87,18 @@ health path and memory limit, and that no config file holds a secret.
 
 ## scripts/release
 
-A bump of the `go.mod` pin re-copies it in the same change. No runner clones
-the devops repo (its `docs/design.md`, section 5), so this repository carries
-the scripts it runs, and the scripts and the library the app compiles against
-are one revision. To check the copy against the pin:
-
-```sh
-VERSION=$(cd deploy && go list -m -f '{{.Version}}' gt.local/devops)
-diff -r scripts/release "$(go env GOMODCACHE)/gt.local/devops@$VERSION/scripts/release"
-```
+The release workflows run `release` from the runner image, so this repository
+carries no copy of the devops repo's `scripts/release/`; bumping the `go.mod`
+pin only moves the library the app compiles against.
 
 ## The workflows
 
 `.forgejo/workflows/` holds seven, and `docs/architecture.md` says what each
 does. `deploy.yml` (a protected `v*` tag), `teardown.yml` (`teardown-v*`) and
-`up.yml` (`up-v<version>`) drive this program through `scripts/release/`;
-`staging.yml` does the same for every landing on `main`. They come from the
-devops repo's templates and are refreshed with `scripts/release/` in one pass
-(the devops repo's `workflows/README.md`).
+`up.yml` (`up-v<version>`) drive this program through `release` from the
+runner image; `staging.yml` does the same for every landing on `main`. They
+come from the devops repo's templates and are refreshed from there (the
+devops repo's `workflows/README.md`).
 
 What is left for a person is the Forgejo configuration the workflows assume
 (protected `v*`, `teardown-v*` and `up-v*` tags, the branch rule covering
