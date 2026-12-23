@@ -5,11 +5,7 @@ The Pulumi program that deploys this app to Cloud Run through the
 to `appdeploy.Run`, which validates it, applies the deploy policy and creates
 the service (`pkg/appdeploy` in the devops repo).
 
-`scripts/release/` is a verbatim copy of the devops repo's own directory, pinned
-to the `gt.local/devops` version `go.mod` names. Do not edit it here: its
-cross-references — the design docs it cites, its `make scripts-test` target, its
-bead ids — are the devops repo's and resolve there, not in this repository,
-where nothing builds or runs it (`release_test.go` included).
+The release flow runs `release`, the devops repo's release program, from the runner image; this repository holds no copy of it, so its design docs and bead ids resolve in the devops repo, not here.
 
 | File | What it is |
 |---|---|
@@ -21,12 +17,12 @@ where nothing builds or runs it (`release_test.go` included).
 
 ## How it is run
 
-The release flow runs it, never a person: `scripts/release/preview.sh` and
-`up.sh` run `pulumi` in this directory at a release tag, and the values a
-release writes are `imageDigest` (the digest `build_push.sh` printed) and
+The release flow runs it, never a person: `release preview` and `release up`
+run `pulumi` in this directory at a release tag, and the values a
+release writes are `imageDigest` (the digest `release build-push` printed) and
 `deployedAt` (the time it applied that digest). The deployer service account
 token reaches the Pulumi process through the environment, and nothing here
-holds a credential (`scripts/release/README.md`).
+holds a credential (the devops repo's release program).
 
 ## The deploy time the page shows
 
@@ -39,7 +35,7 @@ it, both tested in `main_test.go`:
   digest unchanged and recorded nothing — and the app then says nothing about
   a deploy time rather than showing an empty one. That second case is why an
   unchanged digest can leave the app with no `DEPLOYED_AT`: `apply_digest` in
-  `scripts/release/lib.sh` applies nothing when the stack already runs the
+  the release program's `apply_digest` applies nothing when the stack already runs the
   digest the release was given, so no revision is created and the deploy time
   the live revision carries stays on the app.
 - **A present value has to be an RFC 3339 timestamp in UTC**, such as
