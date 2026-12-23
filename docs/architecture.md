@@ -142,9 +142,9 @@ The program that deploys that image is `deploy/`, a Pulumi program written in Go
 ([deploy/README.md](../deploy/README.md)). It reads a stack's `Spec` from `Pulumi.staging.yaml`
 or `Pulumi.prod.yaml` and hands it to `appdeploy.Run` in the `gt.local/devops` library, which
 validates it and creates the Cloud Run service ([main.go](../deploy/main.go)). The release flow
-runs it, never the operator: at a release tag the scripts in `scripts/release/` — a copy of the
-devops repository's own directory, pinned by `deploy/go.mod` — build the image, apply its digest
-to staging and promote the same digest to production. `main_test.go` runs the program under
+runs it, never the operator: at a release tag the `release` command from the runner image (the
+devops repository's release program, not a copy in this tree) builds the image, applies its digest
+to staging and promotes the same digest to production. `main_test.go` runs the program under
 Pulumi's mock provider, so its test needs no credential and no network.
 
 ## The workflows (.forgejo/workflows)
