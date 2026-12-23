@@ -3,12 +3,12 @@
 // them to gt.local/devops/pkg/appdeploy, which turns them into a Cloud Run
 // service (devops docs/design.md, section 4).
 //
-// The release flow runs it, never a person: scripts/release/preview.sh and
-// up.sh run `pulumi` against this directory at a release tag, and the two
+// The release flow runs it, never a person: `release preview` and `release up`
+// run `pulumi` against this directory at a release tag, and the two
 // values a release writes are imageDigest (the digest the build printed) and
 // deployedAt (the time that digest was applied). Nothing here holds a
 // credential — the deploy runner supplies the app's deployer service account
-// token to the Pulumi process (scripts/release/README.md).
+// token to the Pulumi process (the devops repo's release program).
 package main
 
 import (
@@ -50,7 +50,7 @@ func program(ctx *pulumi.Context) error {
 // config carries one optional value here, deployedAt: the time the release
 // flow applied the image it is deploying, which it writes into the stack's
 // config before the apply when the image changes (set_deployed_at_config in
-// the devops repo's scripts/release/lib.sh). The running app reads it back as
+// the devops repo's release program). The running app reads it back as
 // DEPLOYED_AT and shows it as the time this revision went live
 // (src/lib/version.ts).
 //

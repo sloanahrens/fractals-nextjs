@@ -66,10 +66,10 @@ var (
 	runtimeAccount string
 
 	// testDigest stands in for the digest a release pins, which a stack config
-	// file does not carry: scripts/release/preview.sh sets imageDigest from the
-	// digest build_push.sh printed. Only the digest travelling into the
+	// file does not carry: `release preview` sets imageDigest from the
+	// digest `release build-push` printed. Only the digest travelling into the
 	// container unchanged is under test, so any sha256 does; its path is the
-	// one the release flow builds (scripts/release/lib.sh, release_target).
+	// one the release flow builds (the devops repo's release program, `release_target`).
 	testDigest string
 )
 
@@ -101,8 +101,8 @@ var stackMaxScale = map[string]int{stagingEnv: stagingMaxScale, prodEnv: prodMax
 var specKeys = []string{"name", "env", "project", "region", "imageDigest", "port", "healthPath", "memory", "deployedAt"}
 
 // releaseKeys are the keys a release writes rather than the repository
-// shipping them (scripts/release/lib.sh, set_digest_config and
-// set_deployed_at_config).
+// shipping them (the devops repo's release program, `set_digest_config` and
+// `set_deployed_at_config`).
 var releaseKeys = []string{"imageDigest", "deployedAt"}
 
 // deployedAtKey is the stack config key the release flow records its apply time
