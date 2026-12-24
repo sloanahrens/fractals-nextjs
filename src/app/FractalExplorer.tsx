@@ -191,11 +191,10 @@ import {
 import { holdScreenAwake } from "../lib/wakeLock";
 import {
   DEFAULT_VIEW_LINK_UPDATES,
-  linkWriteDelayMs,
-  shouldWriteLink,
   viewLinkUpdatesFrom,
   type ViewLinkUpdates,
 } from "../lib/viewLinkState";
+import { createHistoryController } from "../lib/historyController";
 import { Slider } from "../components/ui/Slider";
 import { Checkbox } from "../components/ui/Checkbox";
 import { Select } from "../components/ui/Select";
@@ -916,6 +915,20 @@ export default function Home() {
     );
   }, [journey]);
 
+  // The page's browser history rules (`historyController.ts`), one per mount.
+  const [historyController] = useState(() =>
+    createHistoryController({
+      journey,
+      browser: {
+        hash: () => window.location.hash,
+        push: (fragment) => window.history.pushState(null, "", fragment),
+        replace: (fragment) => window.history.replaceState(null, "", fragment),
+      },
+      now: Date.now,
+      onChange: syncHistoryButtons,
+    }),
+  );
+
   // How many links have been put into effect: the one a load carried, a pasted
   // one, and the entries Back and Forward land on. Each is a deliberate move as
   // far as the Nearby strip is concerned, and none is a jump the follower
@@ -1046,15 +1059,14 @@ export default function Home() {
       // It gives up a walk too, before the fragment is applied: the fragment
       // arriving may be a tour link of its own, and that one is the walk.
       giveUpWalk();
-      journey.arrive(window.location.hash);
-      syncHistoryButtons();
+      historyController.arrive();
       applyViewLink(window.location.hash);
     };
 
     window.addEventListener("hashchange", handleHashChange);
 
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, [applyViewLink, giveUpWalk, journey, syncHistoryButtons, tourMode]);
+  }, [applyViewLink, giveUpWalk, historyController, tourMode]);
 
   // The view as a link, with the palette's Shift named. The view's own Shift
   // is what the address bar and everything that follows the view spell; the
@@ -1098,30 +1110,10 @@ export default function Home() {
   // bar and the Copy link button hands it over as the URL.
   const currentLink = useMemo(() => viewLinkFor(shift), [viewLinkFor, shift]);
 
-  // When this page last wrote the address bar, in the clock linkWriteDelayMs
-  // reads. Zero is "never", which is a first write nothing holds back.
-  const lastLinkWriteRef = useRef(0);
-
-  // replaceState, not an assignment to location.hash: the address bar is
-  // recording where the user already is, so it is not a place to go back to,
-  // and a fragment assignment would reload the page.
-  const replaceAddressBar = useCallback((fragment: string) => {
-    try {
-      window.history.replaceState(null, "", fragment);
-    } catch {
-      // A browser that refuses the write leaves the address bar behind the
-      // view. The link is a convenience; the page does not stop for it.
-    }
-  }, []);
-
-  // The entry this rewrites is the one the journey is on.
+  // Rewrites the entry the journey is on: a replace, never a push.
   const writeViewLink = useCallback(
-    (fragment: string, nowMs: number) => {
-      replaceAddressBar(fragment);
-      journey.replace(fragment);
-      lastLinkWriteRef.current = nowMs;
-    },
-    [journey, replaceAddressBar],
+    (fragment: string) => historyController.write(fragment),
+    [historyController],
   );
 
   // A jump is a deliberate move to a view the user would want to come back
@@ -1132,20 +1124,14 @@ export default function Home() {
   // the follower below compares the count with the last one it handled, in the
   // render that follows either way.
   const [jumpSerial, setJumpSerial] = useState(0);
-  const handledJumpRef = useRef(0);
 
   // The entry a jump pushes is the view it lands on, so the entry before it has
   // to hold the view being left. The follower may be holding that write back
   // for the throttle, and the jump's render would cancel it, so the view on
   // screen is written into the current entry before the jump moves anything.
   // A view still being drawn is not on the canvas and is not written.
-  const writeLeavingView = () => {
-    if (renderedLink !== "" && renderedLink === currentLink) {
-      const leaving = `#${currentLink}`;
-
-      if (window.location.hash !== leaving) writeViewLink(leaving, Date.now());
-    }
-  };
+  const writeLeavingView = () =>
+    historyController.leave(renderedLink, currentLink);
 
   const beginJump = () => {
     writeLeavingView();
@@ -1164,28 +1150,6 @@ export default function Home() {
     setSeenTourState(tourState);
     if (seenTourState === "playing") setJumpSerial((serial) => serial + 1);
   }
-
-  // Make a jump's view a history entry of its own.
-  const pushViewLink = useCallback(
-    (fragment: string, nowMs: number) => {
-      if (window.location.hash === fragment) return;
-
-      try {
-        window.history.pushState(null, "", fragment);
-      } catch {
-        // pushState throws in a sandboxed frame or when the browser caps the
-        // entries. The view still has to reach the address bar, so it is
-        // written over the current entry instead.
-        replaceAddressBar(fragment);
-      }
-      // The journey keeps the step either way: it is the page's own record and
-      // works without the browser.
-      journey.push(fragment);
-      syncHistoryButtons();
-      lastLinkWriteRef.current = nowMs;
-    },
-    [journey, replaceAddressBar, syncHistoryButtons],
-  );
 
   // The Nearby strip's suggestions. They are worked out when a render settles
   // after a deliberate move — a jump or a link arriving — and not on every
@@ -1312,57 +1276,20 @@ export default function Home() {
     if (tourPlaying) return;
     if (currentLink !== renderedLink) return;
 
-    const next = `#${currentLink}`;
-    const now = Date.now();
+    const link = `#${currentLink}`;
+    const delay = historyController.follow(link, jumpSerial);
+    if (delay === null) return;
 
-    // A jump is written the moment its view has been drawn, as a new entry and
-    // without waiting out the throttle: it is one write per deliberate move,
-    // and held back it would take in the gesture that follows.
-    if (jumpSerial !== handledJumpRef.current) {
-      handledJumpRef.current = jumpSerial;
-      pushViewLink(next, now);
-      return;
-    }
+    const timer = window.setTimeout(() => {
+      historyController.follow(link, jumpSerial);
+    }, delay);
 
-    if (
-      shouldWriteLink(window.location.hash, next, now, lastLinkWriteRef.current)
-    ) {
-      writeViewLink(next, now);
-      return;
-    }
-
-    // Held back by the interval rather than having nothing to say, so the write
-    // waits: a view that moves again first clears this timer and starts a new
-    // one, which is what leaves a gesture's own view in the address bar.
-    if (window.location.hash !== next) {
-      const timer = window.setTimeout(
-        () => {
-          const at = Date.now();
-
-          // The address bar may have caught up by itself by now — Copy link
-          // writes it the moment it is clicked — so the question is asked again.
-          if (
-            shouldWriteLink(
-              window.location.hash,
-              next,
-              at,
-              lastLinkWriteRef.current,
-            )
-          ) {
-            writeViewLink(next, at);
-          }
-        },
-        linkWriteDelayMs(now, lastLinkWriteRef.current),
-      );
-
-      return () => window.clearTimeout(timer);
-    }
+    return () => window.clearTimeout(timer);
   }, [
     currentLink,
     renderedLink,
     jumpSerial,
-    pushViewLink,
-    writeViewLink,
+    historyController,
     tourPlaying,
   ]);
 
@@ -1446,7 +1373,7 @@ export default function Home() {
     // either form.
     const link = viewLinkFor(cycleShiftRef.current);
 
-    writeViewLink(`#${link}`, Date.now());
+    writeViewLink(`#${link}`);
     copyUrl(
       copyLinkUrl(window.location.origin, window.location.pathname, link),
     );

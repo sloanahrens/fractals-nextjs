@@ -167,9 +167,9 @@ describe("the address bar", () => {
   });
 
   it("is moved with replaceState, so a view is not a place to go back to", () => {
-    // Only a deliberate jump makes an entry, and that is `pushViewLink`'s one
-    // call (journey-history-panel.test.ts); the follower and Copy link write
-    // through `writeViewLink`, which only rewrites the current entry.
+    // Only a deliberate jump makes an entry, and that is the history
+    // controller's one push (historyController.test.ts); the follower and Copy
+    // link write through `writeViewLink`, which only rewrites the current entry.
     expect(page).toContain("window.history.replaceState(");
     expect(page).not.toMatch(/location\.hash\s*=[^=]/);
     expect(functionBody(page, "writeViewLink")).not.toContain("pushState");
@@ -177,18 +177,17 @@ describe("the address bar", () => {
   });
 
   it("is written for a drawn view only, and only as often as the throttle allows", () => {
-    const writer = effectBody(page, "shouldWriteLink(window.location.hash");
+    const writer = effectBody(page, "historyController.follow(");
     // The gate is the view the last finished render drew: a view still being
     // drawn, or one no render has produced, is not written.
     const drawn = writer.indexOf("if (currentLink !== renderedLink) return;");
-    const written = writer.indexOf("writeViewLink(next, now)");
+    const written = writer.indexOf("historyController.follow(");
 
     expect(drawn).toBeGreaterThan(-1);
     expect(written).toBeGreaterThan(drawn);
     // A write the interval holds back is scheduled rather than dropped, or the
     // address bar would keep a view the page has left.
     expect(writer).toContain("setTimeout");
-    expect(writer).toContain("linkWriteDelayMs(");
   });
 
   it("keeps the drawn view's place in the URL, and no other", () => {

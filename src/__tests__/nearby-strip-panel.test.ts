@@ -318,15 +318,12 @@ describe("Back and Forward", () => {
   });
 
   it("are brought up to date wherever the journey moves", () => {
-    // A push by a jump, and an arrival by Back, Forward or a pasted link.
-    const pushed = page.indexOf("journey.push(fragment);");
-    expect(page.indexOf("syncHistoryButtons();", pushed)).toBeGreaterThan(
-      pushed,
-    );
+    // The journey moves in the history controller, which calls `onChange`.
+    const rules = source("../lib/historyController.ts");
+    const pushed = rules.indexOf("journey.push(fragment);");
+    expect(rules.indexOf("onChange();", pushed)).toBeGreaterThan(pushed);
 
-    const arrived = page.indexOf("journey.arrive(window.location.hash);");
-    expect(page.indexOf("syncHistoryButtons();", arrived)).toBeGreaterThan(
-      arrived,
-    );
+    const arrived = rules.indexOf("journey.arrive(browser.hash());");
+    expect(rules.indexOf("onChange();", arrived)).toBeGreaterThan(arrived);
   });
 });

@@ -1,12 +1,11 @@
 /**
  * The journey history: the parts of it that live in the page
  *
- * Which handlers make a history entry, that the entry is written once the jump
- * has been drawn and not before, that Back and Forward come in by the same path
- * a pasted link does, and that a refused `pushState` is not an error are all
- * decided in `FractalExplorer.tsx`. The suite runs in Node with no DOM to render into, so
- * this reads the page source, the way the share link tests here do. What the
- * journey itself does is `journey.test.ts`'s business.
+ * Which handlers make a history entry, and the order the page's listener and
+ * mount take, are decided in `FractalExplorer.tsx`; what an entry does is the
+ * history controller's (`historyController.test.ts`). The suite runs in Node
+ * with no DOM, so this reads the page source, the way the share link tests here
+ * do. What the journey itself does is `journey.test.ts`'s business.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -76,71 +75,23 @@ describe("the handlers that make a history entry", () => {
 });
 
 describe("the entry a jump makes", () => {
-  it("is pushed once, when the jump's view has been drawn, and past the throttle", () => {
-    const writer = page.slice(
-      page.indexOf("if (currentLink !== renderedLink) return;"),
-      page.indexOf("shouldWriteLink(window.location.hash"),
-    );
-    const drawn = writer.indexOf("if (currentLink !== renderedLink) return;");
-    const handled = writer.indexOf("jumpSerial !== handledJumpRef.current");
-    const pushed = writer.indexOf("pushViewLink(next, now)");
-
-    expect(drawn).toBeGreaterThan(-1);
-    expect(handled).toBeGreaterThan(drawn);
-    expect(pushed).toBeGreaterThan(handled);
-    // The jump is marked handled before it is written, so it is one push.
-    expect(writer.indexOf("handledJumpRef.current = jumpSerial")).toBeLessThan(
-      pushed,
-    );
-  });
-
-  it("leaves the view being left in the entry before it", () => {
-    const begin = functionBody("beginJump");
-    const leaving = functionBody("writeLeavingView");
-
-    // The write is only of a view that has been drawn.
-    expect(leaving).toContain("renderedLink === currentLink");
-    expect(leaving).toContain("writeViewLink(");
-    expect(begin.indexOf("writeLeavingView()")).toBeGreaterThan(-1);
-    expect(begin.indexOf("writeLeavingView()")).toBeLessThan(
-      begin.indexOf("setJumpSerial("),
-    );
-  });
-
-  it("is a replace, with the journey still told, when pushState throws", () => {
-    const push = functionBody("pushViewLink");
-
-    expect(push).toContain("window.history.pushState(null");
-    expect(push.indexOf("try {")).toBeLessThan(push.indexOf("pushState"));
-    expect(push.indexOf("catch")).toBeGreaterThan(push.indexOf("pushState"));
-    expect(push.indexOf("replaceAddressBar(fragment)")).toBeGreaterThan(
-      push.indexOf("catch"),
-    );
-    expect(push).toContain("journey.push(fragment)");
-    // Nothing in the catch rethrows.
-    expect(push).not.toMatch(/\bthrow\b/);
-  });
-
-  it("is not made for a fragment the address bar already holds", () => {
-    expect(functionBody("pushViewLink")).toContain(
-      "if (window.location.hash === fragment) return;",
+  it("leaves the view being left before the jump counts", () => {
+    expect(functionBody("beginJump")).toMatch(
+      /writeLeavingView\(\);\s*setJumpSerial\(/,
     );
   });
 });
 
 describe("Back and Forward", () => {
-  it("tell the journey, then apply the fragment by the path a paste takes", () => {
+  it("stop the tour and the walk, tell the history, then apply the fragment", () => {
     const start = page.indexOf('window.addEventListener("hashchange"');
     const listener = page.slice(
       page.lastIndexOf("useEffect(", start),
       page.indexOf("}, [", start),
     );
 
-    expect(
-      listener.indexOf("journey.arrive(window.location.hash)"),
-    ).toBeGreaterThan(-1);
-    expect(listener.indexOf("journey.arrive(")).toBeLessThan(
-      listener.indexOf("applyViewLink(window.location.hash)"),
+    expect(listener).toMatch(
+      /tourMode\.stop\(\);[\s\S]*giveUpWalk\(\);[\s\S]*historyController\.arrive\(\);[\s\S]*applyViewLink\(window\.location\.hash\);/,
     );
     // One path: there is no popstate listener beside it.
     expect(page).not.toContain('"popstate"');
@@ -148,11 +99,5 @@ describe("Back and Forward", () => {
 
   it("start from the entry the page opened on", () => {
     expect(page).toContain("journey.replace(link.fragment)");
-  });
-
-  it("see the follower's rewrites as the current entry changing", () => {
-    expect(functionBody("writeViewLink")).toContain(
-      "journey.replace(fragment)",
-    );
   });
 });
