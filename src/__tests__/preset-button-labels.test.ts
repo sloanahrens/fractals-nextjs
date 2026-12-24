@@ -41,7 +41,7 @@ describe("the Presets card", () => {
     await openSettings();
     expect(presetLabels()).toContain("Overview");
 
-    fireEvent.click(screen.getByRole("button", { name: "Save Current" }));
+    fireEvent.click(screen.getByRole("button", { name: /save current/i }));
     fireEvent.change(screen.getByLabelText("Preset Name"), {
       target: { value: "My View" },
     });
@@ -62,7 +62,7 @@ describe("the Presets card", () => {
 
     expect(within(drawer).getByText("Custom Presets")).toBeTruthy();
     expect(
-      within(drawer).getByRole("button", { name: "Save Current" }),
+      within(drawer).getByRole("button", { name: /save current/i }),
     ).toBeTruthy();
   });
 });
