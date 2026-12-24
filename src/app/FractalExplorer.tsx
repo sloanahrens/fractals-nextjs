@@ -111,6 +111,7 @@ import {
   type Place,
 } from "../lib/places";
 import { surpriseTarget } from "../lib/surprise";
+import { createGestureMark } from "../lib/gestureMark";
 import {
   DEFAULT_REVERSE,
   DEFAULT_SHIFT,
@@ -2684,32 +2685,26 @@ export default function Home() {
   // The mark is made on the *change* and not on pointer-down, where nothing has
   // moved yet: a jump is only taken by the render that first sees the view
   // moved, so a mark at pointer-down would spend it on the view already on
-  // screen and the drag would leave no entry at all. `beginShiftGesture` puts
-  // the mark back at the start of each gesture, and a key press marks one per
+  // screen and the drag would leave no entry at all. A key press marks one per
   // press — a held key repeats its `keydown`, and the repeats are the one
   // gesture's steps.
-  const shiftEntryMarkedRef = useRef(false);
-
-  const beginShiftGesture = () => {
-    shiftEntryMarkedRef.current = false;
-  };
+  const [shiftMark] = useState(() =>
+    createGestureMark(shiftSliderKeyChangesValue),
+  );
 
   // A pointer going down on the slider is the visitor taking the palette in
   // hand: it marks the drag for the history, and it holds the cycling animation
   // for as long as the drag lasts, so the two are never
   // moving the palette against each other. A key press is a refinement of the
-  // palette rather than a drag of it — it marks its own entry through
-  // `beginShiftGesture` — so it holds nothing.
+  // palette rather than a drag of it — it marks its own entry — so it holds
+  // nothing.
   const handleShiftGestureStart = () => {
-    beginShiftGesture();
+    shiftMark.begin();
     setDraggingShift(true);
   };
 
   const handleShiftKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.repeat) return;
-    if (!shiftSliderKeyChangesValue(event.key)) return;
-
-    beginShiftGesture();
+    shiftMark.keyDown(event.key, event.repeat);
   };
 
   // A step of the drag: the percent the control reports is the fraction of a
@@ -2717,10 +2712,7 @@ export default function Home() {
   // entry — `beginJump` reads the view from the render this handler still sees,
   // the one before the step — and the rest only move the value.
   const handleShiftChange = (percent: number) => {
-    if (!shiftEntryMarkedRef.current) {
-      shiftEntryMarkedRef.current = true;
-      beginJump();
-    }
+    shiftMark.step(beginJump);
 
     const next = percentToShift(percent);
 
