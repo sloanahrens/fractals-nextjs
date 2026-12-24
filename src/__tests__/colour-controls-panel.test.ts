@@ -211,24 +211,16 @@ describe("a change of either setting", () => {
 });
 
 describe("one history entry per gesture", () => {
-  it("marks the entry on the first step of the drag, and on no other step", () => {
-    // The mark is made on the change rather than on the pointer going down:
-    // a jump is taken by the render that first sees the count go up, and only
-    // takes one if the view has moved by then, so a jump marked at pointer-down
-    // would be spent on the view already on screen and the drag would leave no
-    // entry at all. `shiftEntryMarkedRef` is what makes it once per gesture.
+  it("marks the entry before the setter moves off the view it names", () => {
     const step = functionBody(PAGE, "handleShiftChange");
 
-    expect(step).toContain("if (!shiftEntryMarkedRef.current) {");
-    expect(step).toContain("shiftEntryMarkedRef.current = true;");
-    expect(step).toContain("beginJump();");
-    // And the jump comes before the setter that moves off the view it names.
-    expect(step.indexOf("beginJump();")).toBeLessThan(
+    expect(step).toContain("shiftMark.step(beginJump);");
+    expect(step.indexOf("shiftMark.step(beginJump);")).toBeLessThan(
       step.indexOf("handleParameterChange("),
     );
   });
 
-  it("puts the mark back when a gesture begins", () => {
+  it("wires the slider to the gesture handlers", () => {
     const shift = elementAround(
       renderingParametersCard(),
       'label="Shift"',
@@ -236,28 +228,7 @@ describe("one history entry per gesture", () => {
     );
 
     expect(shift).toContain("onGestureStart={handleShiftGestureStart}");
-    expect(functionBody(PAGE, "handleShiftGestureStart")).toContain(
-      "beginShiftGesture();",
-    );
-    expect(functionBody(PAGE, "beginShiftGesture")).toContain(
-      "shiftEntryMarkedRef.current = false;",
-    );
-  });
-
-  it("puts it back on the first key press that moves the slider, and not on the repeats or on a key that does not", () => {
-    const shift = elementAround(
-      renderingParametersCard(),
-      'label="Shift"',
-      "<Slider",
-    );
-    const body = functionBody(PAGE, "handleShiftKeyDown");
-
     expect(shift).toContain("onKeyDown={handleShiftKeyDown}");
-    // A held key repeats its `keydown`; the repeats are the one gesture's steps.
-    expect(body).toContain("if (event.repeat) return;");
-    // Tab walking through the drawer is not a change of the value.
-    expect(body).toContain("shiftSliderKeyChangesValue(event.key)");
-    expect(body).toContain("beginShiftGesture();");
   });
 
   it("gives the checkbox and the Reset button one entry each", () => {

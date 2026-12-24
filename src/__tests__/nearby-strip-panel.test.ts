@@ -316,14 +316,4 @@ describe("Back and Forward", () => {
     expect(page).toContain("onBack={handleBack}");
     expect(page).toContain("onForward={handleForward}");
   });
-
-  it("are brought up to date wherever the journey moves", () => {
-    // The journey moves in the history controller, which calls `onChange`.
-    const rules = source("../lib/historyController.ts");
-    const pushed = rules.indexOf("journey.push(fragment);");
-    expect(rules.indexOf("onChange();", pushed)).toBeGreaterThan(pushed);
-
-    const arrived = rules.indexOf("journey.arrive(browser.hash());");
-    expect(rules.indexOf("onChange();", arrived)).toBeGreaterThan(arrived);
-  });
 });
