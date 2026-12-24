@@ -13,7 +13,8 @@ deploy program and release workflows — read [docs/architecture.md](docs/archit
 ![Next Fractals Preview](public/og-card-2.png)
 
 - **Production** — https://fractals-nextjs-prod-robymk5mfq-uc.a.run.app, updated
-  only when the human pushes a release tag (`v*`).
+  when the release bot tags a release (`v*`) on a commit whose staging run
+  passed.
 - **Staging** — https://fractals-nextjs-staging-robymk5mfq-uc.a.run.app,
   redeployed from `main` after every landing.
 
@@ -113,8 +114,9 @@ make test-docker    # npm ci, build, lint and typecheck in a node:22-alpine cont
 
 Nothing here holds a cloud credential, and nothing here updates production.
 Landings, staging, releases and teardown run as workflows in
-`.forgejo/workflows/`, and a release moves production only when the human
-pushes a protected tag. [docs/architecture.md](docs/architecture.md) covers the
+`.forgejo/workflows/`. The release bot, a program in the devops system, pushes
+the protected `v*` tag on a commit whose staging run passed, and that tag moves
+production. [docs/architecture.md](docs/architecture.md) covers the
 container contract (root `Dockerfile`, `$PORT` 8080, `/api/health`, no baked
 secrets), the workflows and the deploy program in `deploy/`.
 
