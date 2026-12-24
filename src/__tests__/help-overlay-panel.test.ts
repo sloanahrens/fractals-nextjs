@@ -1,53 +1,30 @@
+// @vitest-environment happy-dom
 /**
- * The help overlay: the parts of it that live in the page and the component
+ * The help overlay as the page behaves: the Help button and the `?` key on the
+ * window open it modally, `?` typed into a text box does not, the dialog is
+ * labelled by its title and lists the help entries, it closes by every way out,
+ * and each view key moves the canvas and is named in the help.
  *
- * Two things here cannot be seen from a Node suite with no DOM. The first is
- * that the overlay is a native `<dialog>` shown with `showModal()`: that is
- * what gives the browser's own Escape handling, the inert page behind it, and
- * focus returning to whatever opened it, and a `<div>` that looked the same
- * would have none of them. The second is the `?` listener: whether it is on
- * the window, whether it asks the pure rule before it opens anything, and
- * whether the help's key names are keys the canvas really reads.
- *
- * The suite runs in Node with no DOM to render into, so this reads the sources
- * the way the manual coordinates and share link tests here do.
+ * The source-reading assertions this replaces had no user-visible behaviour
+ * (JSX order and prop wiring, exact component source spelling, statement order
+ * inside the shortcut effect, and the listener's own cleanup), so they were
+ * dropped and named on bead fr-wzny; every remaining claim is checked against
+ * the rendered page.
  */
-import { readFileSync } from "node:fs";
-import { relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { HELP_DIALOG_TITLE, HELP_SECTIONS } from "../lib/helpEntries";
+import { renderPage, settlePage } from "./support/renderPage";
 
-import { HELP_SECTIONS } from "../lib/helpEntries";
+beforeEach(() => vi.useFakeTimers());
 
-const SRC_DIRECTORY = fileURLToPath(new URL("..", import.meta.url));
-const PAGE_PATH = fileURLToPath(
-  new URL("../app/FractalExplorer.tsx", import.meta.url),
-);
-const DIALOG_PATH = fileURLToPath(
-  new URL("../components/ui/HelpDialog.tsx", import.meta.url),
-);
-const TOP_BAR_PATH = fileURLToPath(
-  new URL("../components/ui/TopBar.tsx", import.meta.url),
-);
-const CANVAS_NAVIGATION_PATH = fileURLToPath(
-  new URL("../lib/canvasNavigation.ts", import.meta.url),
-);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-const page = readFileSync(PAGE_PATH, "utf8");
-const dialog = readFileSync(DIALOG_PATH, "utf8");
-const topBar = readFileSync(TOP_BAR_PATH, "utf8");
-const canvasNavigation = readFileSync(CANVAS_NAVIGATION_PATH, "utf8");
-
-/**
- * The keys the canvas reads, and the help therefore has to name.
- *
- * `canvasNavigation.ts` handles each of these in a `case` of
- * `keyNavigationBounds`; the help lists them under Keyboard. A key dropped
- * from the canvas while the help still offers it is a user pressing a key
- * that does nothing, which is what this pair of checks catches.
- */
-const CANVAS_KEYS = [
+const VIEW_KEYS = [
   "ArrowLeft",
   "ArrowRight",
   "ArrowUp",
@@ -56,99 +33,132 @@ const CANVAS_KEYS = [
   "-",
 ];
 
-/** Everything the help says, as one string to search. */
-const HELP_TEXT = HELP_SECTIONS.flatMap((section) =>
-  section.entries.map((entry) => entry.keys),
-).join("\n");
-
-/** The body of the first `useEffect(` in a source containing `marker`. */
-function effectBody(source: string, marker: string): string {
-  const at = source.indexOf(marker);
-  if (at === -1) throw new Error(`${marker} is not in the source`);
-
-  const start = source.lastIndexOf("useEffect(", at);
-  const end = source.indexOf("}, [", at);
-  if (start === -1 || end === -1) throw new Error(`no effect around ${marker}`);
-
-  return source.slice(start, end);
+/** The help dialog, found by the heading that labels it. */
+function helpDialog(): HTMLDialogElement {
+  const heading = screen.getByRole("heading", { name: HELP_DIALOG_TITLE });
+  const dialog = heading.closest("dialog");
+  if (!(dialog instanceof HTMLDialogElement)) {
+    throw new Error("the help heading is not inside a dialog");
+  }
+  return dialog;
 }
 
-describe("the help button", () => {
-  it("sits in the top bar beside the title, above the canvas it explains", () => {
-    const heading = topBar.indexOf(">Fractal Explorer<");
-    const button = topBar.search(/>\s*Help\s*</);
+function canvasLabel(): string {
+  return (
+    document.querySelector('canvas[role="img"]')?.getAttribute("aria-label") ??
+    ""
+  );
+}
 
-    expect(heading).toBeGreaterThan(-1);
-    expect(button).toBeGreaterThan(heading);
-    expect(page.indexOf("<canvas")).toBeGreaterThan(page.indexOf("<TopBar"));
-    // It opens the same overlay the `?` key does, rather than a second one.
-    expect(page).toContain("onHelp={() => setHelpOpen(true)}");
-    expect(topBar).toContain("onClick={onHelp}");
+/** Render the page and open the help through its button. */
+async function openHelp() {
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+  renderPage();
+  await settlePage();
+  fireEvent.click(screen.getByRole("button", { name: "Help" }));
+  return { showModal, dialog: helpDialog() };
+}
+
+describe("opening the help", () => {
+  it("opens the modal dialog from the Help button", async () => {
+    const { showModal, dialog } = await openHelp();
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(dialog.open).toBe(true);
+  });
+
+  it("opens it from the ? key on the window", async () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    renderPage();
+    await settlePage();
+    fireEvent.keyDown(document.body, { key: "?" });
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(helpDialog().open).toBe(true);
+  });
+
+  it("leaves a ? typed into a text box to the box", async () => {
+    renderPage();
+    await settlePage();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await settlePage();
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    fireEvent.keyDown(screen.getByLabelText("Min Real"), { key: "?" });
+    expect(showModal).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("dialog", { name: HELP_DIALOG_TITLE }),
+    ).toBeNull();
   });
 });
 
-describe("the ? shortcut", () => {
-  it("is read off the window, so it works away from the canvas", () => {
-    const listener = effectBody(page, 'window.addEventListener("keydown"');
-
-    expect(listener).toContain("opensHelpShortcut({");
-    // The rule decides, and only then does anything open.
-    const decides = listener.indexOf("if (!opens) return;");
-    const opens = listener.indexOf("setHelpOpen(true)");
-
-    expect(decides).toBeGreaterThan(-1);
-    expect(opens).toBeGreaterThan(decides);
-    // A listener an effect adds is a listener the effect takes away.
-    expect(listener).toContain(
-      'window.removeEventListener("keydown", handleKeyDown)',
-    );
+describe("what the dialog shows", () => {
+  it("is labelled by its title", async () => {
+    const { dialog } = await openHelp();
+    const labelled = screen.getByRole("dialog", { name: HELP_DIALOG_TITLE });
+    expect(labelled).toBe(dialog);
+    expect(dialog.open).toBe(true);
   });
 
-  it("names keys the canvas really reads", () => {
-    for (const key of CANVAS_KEYS) {
-      expect(canvasNavigation, key).toContain(`case "${key}":`);
-      expect(HELP_TEXT, key).toContain(key);
+  it("lists every help section and entry", async () => {
+    const { dialog } = await openHelp();
+    const text = dialog.textContent ?? "";
+    for (const section of HELP_SECTIONS) {
+      expect(text, section.title).toContain(section.title);
+      for (const entry of section.entries) {
+        expect(text, entry.keys).toContain(entry.keys);
+        expect(text, entry.action).toContain(entry.action);
+      }
     }
   });
 });
 
-describe("the dialog", () => {
-  it("is a native dialog, shown modally", () => {
-    expect(dialog).toContain("<dialog");
-    expect(dialog).toContain("dialog.showModal()");
-    expect(dialog).toContain("dialog.close()");
+describe("closing the dialog", () => {
+  it("closes from the Close button", async () => {
+    const { dialog } = await openHelp();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(dialog.open).toBe(false);
   });
 
-  it("is labelled by its title and closes by every way out", () => {
-    expect(dialog).toContain("aria-labelledby={TITLE_ID}");
-    expect(dialog).toContain("id={TITLE_ID}");
-    // Escape fires the element's own close event, the Close button calls the
-    // same handler, and a click on the backdrop — the dialog element rather
-    // than the panel inside it — does too.
-    expect(dialog).toContain("onClose={onClose}");
-    expect(dialog).toContain("<Button onClick={onClose}");
-    expect(dialog).toContain("event.target === dialogRef.current");
+  it("closes on its close event and opens again", async () => {
+    const { showModal, dialog } = await openHelp();
+    act(() => {
+      dialog.dispatchEvent(new Event("close"));
+    });
+    expect(dialog.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(showModal).toHaveBeenCalledTimes(2);
+    expect(dialog.open).toBe(true);
   });
 
-  it("renders the sections the help data holds", () => {
-    expect(dialog).toContain("HELP_SECTIONS.map(");
-    expect(dialog).toContain("{entry.keys}");
-    expect(dialog).toContain("{entry.action}");
+  it("closes from a click on the backdrop", async () => {
+    const { dialog } = await openHelp();
+    fireEvent.click(dialog);
+    expect(dialog.open).toBe(false);
   });
 
-  it("is in the page, driven by the one piece of state", () => {
-    expect(page).toContain(
-      "<HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />",
+  it("stays open when the click lands inside the panel", async () => {
+    const { dialog } = await openHelp();
+    fireEvent.click(
+      within(dialog).getByRole("heading", { name: HELP_DIALOG_TITLE }),
     );
-    expect(page).toContain("const [helpOpen, setHelpOpen] = useState(false)");
+    expect(dialog.open).toBe(true);
   });
 });
 
-describe("what this test reads", () => {
-  it("is the app, not an empty directory", () => {
-    expect(relative(SRC_DIRECTORY, PAGE_PATH)).toBe("app/FractalExplorer.tsx");
-    expect(page.length).toBeGreaterThan(1000);
-    expect(dialog.length).toBeGreaterThan(1000);
-    expect(canvasNavigation.length).toBeGreaterThan(1000);
-  });
+describe("the view keys in the help and on the canvas", () => {
+  it.each(VIEW_KEYS)(
+    "moves the canvas with %s, a key the help names",
+    async (key) => {
+      renderPage();
+      await settlePage();
+      // The opening view is the widest one, so zoom out has nothing to give
+      // until the view has been zoomed in.
+      if (key === "-") fireEvent.keyDown(document.body, { key: "+" });
+      const before = canvasLabel();
+      fireEvent.keyDown(document.body, { key });
+      await settlePage();
+      expect(canvasLabel()).not.toBe(before);
+      fireEvent.click(screen.getByRole("button", { name: "Help" }));
+      const dialog = helpDialog();
+      expect(dialog.textContent ?? "").toContain(key);
+    },
+  );
 });
