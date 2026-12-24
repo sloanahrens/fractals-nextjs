@@ -93,7 +93,8 @@ make deploy-check  # the Go deploy program's tests and `go vet`
 
 `make test` is the unit suite: the pure logic in `src/lib`, the routes and the
 source-text checks the panel tests make. It runs in Node with no browser, no
-canvas package and no network.
+canvas package and no network. A test file that needs a DOM opts in on its first
+line with `// @vitest-environment happy-dom`; the default stays Node.
 
 The integration tier calls a deployment that is already up, over HTTP, so it
 needs a URL (`INTEGRATION_URL`, or its older name `STAGING_URL`) and is not part

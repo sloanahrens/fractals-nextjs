@@ -117,6 +117,8 @@ after the install, lint, typecheck and build. Its tests sit beside the logic in
 in-process seam: the `*-panel.test.ts` files read component source text, because a Node suite
 has no DOM, and the `hygiene/` scanner reads every tracked file for a home path, an
 email-shaped string or a blocked word ([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)).
+A test file that needs a DOM opts in on its first line with `// @vitest-environment happy-dom`; the
+default stays Node.
 
 The integration tier is `tests/integration`, with a config that includes only that directory
 ([vitest.integration.config.mts](../vitest.integration.config.mts)). It calls a deployment that
