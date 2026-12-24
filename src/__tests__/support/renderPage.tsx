@@ -8,6 +8,7 @@
  */
 import { createElement } from "react";
 import {
+  act,
   cleanup,
   render,
   type RenderResult,
@@ -17,6 +18,7 @@ import { afterEach, vi } from "vitest";
 import FractalExplorer from "../../app/FractalExplorer";
 import { FractalRenderer } from "../../lib/fractalRenderer";
 import { resetMathCardMemory } from "../../lib/mathCard";
+import { LINK_WRITE_INTERVAL_MS } from "../../lib/viewLinkState";
 
 /** A 2D context that accepts every drawing call the page makes and reads as blank pixels. */
 function fakeContext(): CanvasRenderingContext2D {
@@ -58,6 +60,31 @@ function patchGetContext(target: { prototype: object } | undefined): () => void 
 
 let restoreDom: (() => void) | null = null;
 
+// happy-dom queues a `hashchange` for every history call; browsers fire none
+// for pushState/replaceState. Drop those events (happy-dom fills `newURL`, a
+// test's leaves it empty) and dispatch Back/Forward's synchronously.
+function browserHistoryEvents(): () => void {
+  const onHashChange = (event: Event) => {
+    if ((event as HashChangeEvent).newURL) event.stopImmediatePropagation();
+  };
+  window.addEventListener("hashchange", onHashChange, true);
+  const history = window.history;
+  const restores = [
+    () => window.removeEventListener("hashchange", onHashChange, true),
+  ];
+  for (const name of ["back", "forward"] as const) {
+    const original = history[name];
+    history[name] = function (this: History) {
+      const before = window.location.hash;
+      original.call(this);
+      if (window.location.hash !== before)
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    restores.push(() => { history[name] = original; });
+  }
+  return () => restores.reverse().forEach((restore) => restore());
+}
+
 function installBrowserStubs(): void {
   if (restoreDom !== null) return;
 
@@ -66,6 +93,7 @@ function installBrowserStubs(): void {
     patchGetContext(
       typeof OffscreenCanvas === "undefined" ? undefined : OffscreenCanvas,
     ),
+    browserHistoryEvents(),
   ];
 
   // Painting an 800x600 canvas is the one thing happy-dom has no backend for.
@@ -133,4 +161,9 @@ afterEach(cleanupPage);
 export function renderPage(): RenderResult {
   installBrowserStubs();
   return render(createElement(FractalExplorer));
+}
+
+/** Advance the fake clock past the address-bar write inside `act`. */
+export async function settlePage(): Promise<void> {
+  await act(() => vi.advanceTimersByTimeAsync(LINK_WRITE_INTERVAL_MS + 1));
 }
