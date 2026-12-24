@@ -1,0 +1,136 @@
+/**
+ * Whole-page happy-dom harness for `FractalExplorer`.
+ *
+ * It renders the page's default export and stubs only the browser boundaries
+ * happy-dom cannot run: the 2D canvas contexts, the renderer's pixel drawing,
+ * and the network the version footer asks for. The page's own handlers and the
+ * rules in `src/lib` run as they do in the browser.
+ */
+import { createElement } from "react";
+import {
+  cleanup,
+  render,
+  type RenderResult,
+} from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+import FractalExplorer from "../../app/FractalExplorer";
+import { FractalRenderer } from "../../lib/fractalRenderer";
+import { resetMathCardMemory } from "../../lib/mathCard";
+
+/** A 2D context that accepts every drawing call the page makes and reads as blank pixels. */
+function fakeContext(): CanvasRenderingContext2D {
+  return {
+    createImageData: (width: number, height: number) =>
+      new ImageData(width, height),
+    getImageData: (_x: number, _y: number, width: number, height: number) =>
+      new ImageData(width, height),
+    putImageData: () => {},
+    drawImage: () => {},
+    fillRect: () => {},
+    clearRect: () => {},
+    imageSmoothingEnabled: false,
+    fillStyle: "",
+  } as unknown as CanvasRenderingContext2D;
+}
+
+function patchGetContext(target: { prototype: object } | undefined): () => void {
+  if (target === undefined) return () => {};
+
+  const descriptor = Object.getOwnPropertyDescriptor(
+    target.prototype,
+    "getContext",
+  );
+  const context = fakeContext();
+
+  Object.defineProperty(target.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: (contextId: string) => (contextId === "2d" ? context : null),
+  });
+
+  return () => {
+    if (descriptor) {
+      Object.defineProperty(target.prototype, "getContext", descriptor);
+    }
+  };
+}
+
+let restoreDom: (() => void) | null = null;
+
+function installBrowserStubs(): void {
+  if (restoreDom !== null) return;
+
+  const restores = [
+    patchGetContext(globalThis.HTMLCanvasElement),
+    patchGetContext(
+      typeof OffscreenCanvas === "undefined" ? undefined : OffscreenCanvas,
+    ),
+  ];
+
+  // Painting an 800x600 canvas is the one thing happy-dom has no backend for.
+  // The page's own draw effect still runs and settles on the view's link; the
+  // pixel work is what the fake renderer stands in for.
+  const renderSpy = vi
+    .spyOn(FractalRenderer.prototype, "renderFractal")
+    .mockImplementation(async (_config, onProgress) => {
+      onProgress?.(1);
+    });
+  const previewSpy = vi
+    .spyOn(FractalRenderer.prototype, "renderPreview")
+    .mockResolvedValue(undefined);
+  const recolourSpy = vi
+    .spyOn(FractalRenderer.prototype, "recolour")
+    .mockReturnValue(false);
+  const cancelSpy = vi
+    .spyOn(FractalRenderer.prototype, "cancelRender")
+    .mockImplementation(() => {});
+  const clearSpy = vi
+    .spyOn(FractalRenderer.prototype, "clear")
+    .mockImplementation(() => {});
+  restores.push(
+    () => renderSpy.mockRestore(),
+    () => previewSpy.mockRestore(),
+    () => recolourSpy.mockRestore(),
+    () => cancelSpy.mockRestore(),
+    () => clearSpy.mockRestore(),
+  );
+
+  // The version footer asks `/api/version`; a DOM test has no server and must
+  // not touch the network, so the request is refused as a browser without one
+  // would see it.
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (() =>
+    Promise.reject(new Error("network disabled in DOM tests"))) as typeof fetch;
+  restores.push(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  restoreDom = () => {
+    for (const restore of restores.reverse()) restore();
+  };
+}
+
+function cleanupPage(): void {
+  cleanup();
+  restoreDom?.();
+  restoreDom = null;
+  resetMathCardMemory();
+  try {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  } catch {
+    // A storage that refuses to be reached is already empty enough.
+  }
+  if (window.location.hash !== "" || window.location.search !== "") {
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+}
+
+afterEach(cleanupPage);
+
+/** Render the whole explorer page into a fresh testing-library container. */
+export function renderPage(): RenderResult {
+  installBrowserStubs();
+  return render(createElement(FractalExplorer));
+}
