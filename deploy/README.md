@@ -81,7 +81,7 @@ that decides what a release does is in these files, and the mock test asserts
 it: the service name, its labels, image, scaling, runtime account, port,
 health path and memory limit, and that no config file holds a secret.
 
-## scripts/release
+## The runner's `release` program
 
 The release workflows run `release` from the runner image, so this repository
 carries no copy of the devops repo's `scripts/release/`; bumping the `go.mod`

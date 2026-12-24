@@ -13,7 +13,8 @@ deploy program and release workflows — read [docs/architecture.md](docs/archit
 ![Next Fractals Preview](public/og-card-2.png)
 
 - **Production** — https://fractals-nextjs-prod-robymk5mfq-uc.a.run.app, updated
-  only when the human pushes a release tag (`v*`).
+  when the release bot tags a release (`v*`) on a commit whose staging run
+  passed.
 - **Staging** — https://fractals-nextjs-staging-robymk5mfq-uc.a.run.app,
   redeployed from `main` after every landing.
 

@@ -10,7 +10,9 @@ ones broken by accident.
   (`.forgejo/workflows/gate.yml`) runs the same command on a `land/**` branch.
 - You never have cloud credentials and never deploy. Do not run `gcloud`,
   `pulumi` or any other cloud CLI, and do not add a secret, key or token to the
-  repository. Deployment is done only by the human, through the devops system.
+  repository. Deployment is done by the devops system's release bot, which tags
+  `v*` and deploys production; agents still hold no cloud credentials, run no
+  cloud command and push no tag.
 - The container contract the deploy system relies on: root `Dockerfile`, the
   server listening on `$PORT` (8080), the health route `/api/health`, and no
   baked secrets.
