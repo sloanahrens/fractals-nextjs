@@ -23,7 +23,7 @@ function setup(hash = "") {
   const controller = createHistoryController({
     journey, browser, now: () => clock.now, onChange: () => calls.push("change"),
   });
-  return { controller, journey, entries, calls, refuse };
+  return { controller, journey, entries, calls, refuse, clock };
 }
 
 describe("write", () => {
@@ -77,5 +77,30 @@ describe("arrive", () => {
   it("moves the journey to the bar's fragment and calls onChange", () => {
     const s = setup("#a"); s.journey.push("#b"); s.controller.arrive();
     expect([s.journey.current, s.journey.canGoForward, s.calls]).toEqual(["#a", true, ["change"]]);
+  });
+});
+
+describe("follow", () => {
+  it("pushes a new jumpSerial once, even inside the throttle, and not twice", () => {
+    const s = setup("#a"); s.controller.push("#b");
+    expect(s.controller.follow("#c", 1)).toBeNull();
+    expect(s.entries).toEqual(["#a", "#b", "#c"]);
+    const calls = [...s.calls];
+    expect(s.controller.follow("#c", 1)).toBeNull();
+    expect(s.calls).toEqual(calls);
+  });
+  it("returns the delay inside the interval and writes only after it", () => {
+    const s = setup("#a"); s.controller.push("#b");
+    s.clock.now = 200;
+    expect(s.controller.follow("#c", 0)).toBe(400);
+    expect(s.calls).toEqual(["push #b", "change"]);
+    s.clock.now = 600;
+    expect(s.controller.follow("#c", 0)).toBeNull();
+    expect(s.entries).toEqual(["#a", "#c"]);
+  });
+  it("returns null and writes nothing when the bar already holds the link", () => {
+    const s = setup("#a");
+    expect(s.controller.follow("#a", 0)).toBeNull();
+    expect(s.calls).toEqual([]);
   });
 });
