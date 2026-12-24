@@ -5,18 +5,24 @@
  * It renders the page through `renderPage` and reads no source file; the
  * controller's own rules are tested in `src/lib/__tests__/historyController.test.ts`.
  */
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderPage } from "./support/renderPage";
+import { renderPage, settlePage } from "./support/renderPage";
 
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => vi.useFakeTimers());
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 /** Render the page settled, open Settings, and return the pushState spy. */
 async function actOnPage() {
   const push = vi.spyOn(window.history, "pushState");
   renderPage();
-  await waitFor(() => expect(window.location.hash).toMatch(/^#v=1/));
+  await settlePage();
+  expect(window.location.hash).toMatch(/^#v=1/);
   push.mockClear();
   fireEvent.click(button("Settings"));
   return push;
@@ -51,7 +57,8 @@ async function expectPush(action: () => void, fragment: RegExp): Promise<void> {
   const push = await actOnPage();
   const before = window.location.hash;
   action();
-  await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+  await settlePage();
+  expect(push).toHaveBeenCalledTimes(1);
   const written = push.mock.calls[0][2] as string;
   expect(written).not.toBe(before);
   expect(written).toMatch(fragment);
@@ -75,10 +82,12 @@ describe("actions that add a history entry", () => {
   it("adds one for a named Julia constant", async () => {
     const push = await actOnPage();
     choose("Fractal", "julia");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     push.mockClear();
     choose("Julia constant", "Dendrite");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0][2]).toContain("k=Dendrite");
   });
 });
@@ -87,13 +96,15 @@ describe("actions that add no history entry", () => {
   it("adds none for a custom constant typed in", async () => {
     const push = await actOnPage();
     choose("Fractal", "julia");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     push.mockClear();
     choose("Julia constant", "custom-option");
     fireEvent.change(screen.getByLabelText("Real"), {
       target: { value: "-0.4" },
     });
-    await waitFor(() => expect(window.location.hash).toContain("-0.4"));
+    await settlePage();
+    expect(window.location.hash).toContain("-0.4");
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -102,6 +113,7 @@ describe("actions that add no history entry", () => {
     const before = window.location.hash;
     enterCoordinates(["2", "1", "-1.5", "1.5"]);
     fireEvent.click(button("Apply Coordinates"));
+    await settlePage();
     expect(screen.getByRole("alert").textContent).toContain(
       "Min Real must be less than Max Real.",
     );
@@ -113,18 +125,21 @@ describe("actions that add no history entry", () => {
     const push = await actOnPage();
     const before = window.location.hash;
     fireEvent.click(button("Zoom In"));
-    await waitFor(() => expect(window.location.hash).not.toBe(before));
+    await settlePage();
+    expect(window.location.hash).not.toBe(before);
     expect(push).not.toHaveBeenCalled();
   });
 
   it("adds none for reset", async () => {
     const push = await actOnPage();
     choose("Presets", "seahorse-valley");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     push.mockClear();
     const jumped = window.location.hash;
     fireEvent.click(button("Reset View"));
-    await waitFor(() => expect(window.location.hash).not.toBe(jumped));
+    await settlePage();
+    expect(window.location.hash).not.toBe(jumped);
     expect(push).not.toHaveBeenCalled();
   });
 });
@@ -135,7 +150,8 @@ describe("fragments and the journey's buttons", () => {
     const openingHash = window.location.hash;
     const openingLabel = canvasLabel();
     choose("Presets", "seahorse-valley");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     const jumpedHash = window.location.hash;
     const jumpedLabel = canvasLabel();
     expect(jumpedLabel).not.toBe(openingLabel);
@@ -145,9 +161,12 @@ describe("fragments and the journey's buttons", () => {
       [openingHash, openingLabel],
       [jumpedHash, jumpedLabel],
     ] as const) {
-      window.history.replaceState(null, "", hash);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-      await waitFor(() => expect(canvasLabel()).toBe(label));
+      act(() => {
+        window.history.replaceState(null, "", hash);
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await settlePage();
+      expect(canvasLabel()).toBe(label);
     }
     expect(push).not.toHaveBeenCalled();
   });
@@ -157,7 +176,8 @@ describe("fragments and the journey's buttons", () => {
     const openingHash = window.location.hash;
     const openingLabel = canvasLabel();
     choose("Presets", "seahorse-valley");
-    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    await settlePage();
+    expect(push).toHaveBeenCalledTimes(1);
     const jumpedHash = window.location.hash;
     const jumpedLabel = canvasLabel();
     expect(jumpedLabel).not.toBe(openingLabel);
@@ -166,18 +186,16 @@ describe("fragments and the journey's buttons", () => {
     expect(button("Forward").disabled).toBe(true);
 
     fireEvent.click(button("Back"));
-    await waitFor(() => {
-      expect(window.location.hash).toBe(openingHash);
-      expect(canvasLabel()).toBe(openingLabel);
-    });
+    await settlePage();
+    expect(window.location.hash).toBe(openingHash);
+    expect(canvasLabel()).toBe(openingLabel);
     expect(button("Back").disabled).toBe(true);
     expect(button("Forward").disabled).toBe(false);
 
     fireEvent.click(button("Forward"));
-    await waitFor(() => {
-      expect(window.location.hash).toBe(jumpedHash);
-      expect(canvasLabel()).toBe(jumpedLabel);
-    });
+    await settlePage();
+    expect(window.location.hash).toBe(jumpedHash);
+    expect(canvasLabel()).toBe(jumpedLabel);
     expect(button("Back").disabled).toBe(false);
     expect(button("Forward").disabled).toBe(true);
   });
