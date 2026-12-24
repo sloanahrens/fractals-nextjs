@@ -3,7 +3,7 @@
  * canvas back. Every input is passed in, so a test drives a run with fakes.
  */
 import type { FractalConfig } from "../types/fractal";
-import { exportProgressDue } from "./exportSize";
+import { EXPORT_FAILED_MESSAGE, exportProgressDue } from "./exportSize";
 
 /** What the Download PNG panel is doing. */
 export type ExportState =
@@ -23,8 +23,9 @@ export type ExportRenderer = {
 /**
  * The runner for PNG exports. A run reports progress no more often than
  * `exportProgressDue` allows, saves the picture, then shrinks the canvas to
- * nothing and ends idle. When the browser declines the save, the run resolves
- * without releasing the canvas or ending idle.
+ * nothing and ends idle. A canvas or renderer that cannot be made, a render
+ * that rejects, and a save the browser declines or rejects each release any
+ * canvas and end in the error state; the run still resolves.
  */
 export function createExportRunner<C extends ExportCanvas>(deps: {
   createCanvas: () => C;
@@ -36,6 +37,16 @@ export function createExportRunner<C extends ExportCanvas>(deps: {
 }) {
   const { createCanvas, save, setState, now } = deps;
 
+  // Shrinking the canvas is what frees its copy of the picture.
+  const release = (canvas: C) => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
+  const fail = (canvas: C | null) => {
+    if (canvas) release(canvas);
+    setState({ kind: "error", text: EXPORT_FAILED_MESSAGE });
+  };
+
   return {
     async run(job: {
       config: FractalConfig;
@@ -43,29 +54,44 @@ export function createExportRunner<C extends ExportCanvas>(deps: {
       createRenderer: (canvas: C) => ExportRenderer;
     }): Promise<void> {
       const { config, name } = job;
-      const canvas = createCanvas();
-      canvas.width = config.width;
-      canvas.height = config.height;
-      const renderer = job.createRenderer(canvas);
+      let canvas: C | null = null;
+      let renderer: ExportRenderer;
+      try {
+        canvas = createCanvas();
+        canvas.width = config.width;
+        canvas.height = config.height;
+        renderer = job.createRenderer(canvas);
+      } catch {
+        fail(canvas);
+        return;
+      }
 
       // Zero means never reported, as exportProgressDue takes it.
       let reportedAt = 0;
       setState({ kind: "running", progress: 0 });
 
-      await renderer.renderFractal(config, (progress) => {
-        const at = now();
-        if (!exportProgressDue(at, reportedAt)) return;
+      try {
+        await renderer.renderFractal(config, (progress) => {
+          const at = now();
+          if (!exportProgressDue(at, reportedAt)) return;
 
-        reportedAt = at;
-        setState({ kind: "running", progress });
-      });
+          reportedAt = at;
+          setState({ kind: "running", progress });
+        });
+      } catch (error) {
+        console.error("Error rendering export:", error);
+        fail(canvas);
+        return;
+      }
 
-      const saved = await save(canvas, name);
-      if (!saved) return;
+      // A rejected save is a failed export, like a declined one.
+      const saved = await save(canvas, name).catch(() => false);
+      if (!saved) {
+        fail(canvas);
+        return;
+      }
 
-      // Shrinking the canvas is what frees its copy of the picture.
-      canvas.width = 0;
-      canvas.height = 0;
+      release(canvas);
       setState({ kind: "idle" });
     },
   };
