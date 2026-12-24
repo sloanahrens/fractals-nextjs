@@ -7,8 +7,9 @@
  * is how the page uses them: a size larger than the screen draws the captured
  * view on a detached canvas rather than the one on screen, a wallpaper draws a
  * frame of its own shape on such a canvas too, the button says how far along
- * that render is and offers to cancel it, a cancelled picture is thrown away,
- * and the screen size still takes exactly the path it took before.
+ * that render is and offers to cancel it, and the screen size still takes
+ * exactly the path it took before. The run itself — the canvas, the render,
+ * the save and the cancel — is `exportRun`'s own test business.
  *
  * The suite runs in Node with no DOM to render into, so this reads the page
  * source instead, the way the manual coordinates, share link and version tests
@@ -29,10 +30,8 @@ const page = readFileSync(PAGE_PATH, "utf8");
 /**
  * The body of a `const NAME = ...` function in a source, braces and all.
  *
- * What a handler does, in order, is the whole of several of these assertions —
- * the picture is thrown away only after the render returns, the memory is
- * handed back only once the blob exists — and a source walk is the only way to
- * see it without a browser.
+ * What a handler does, in order, is the whole of several of these assertions,
+ * and a source walk is the only way to see it without a browser.
  */
 function functionBody(source: string, name: string): string {
   const declaration = source.indexOf(`const ${name} = `);
@@ -214,9 +213,7 @@ describe("a size larger than the screen", () => {
   it("draws the captured view on a detached canvas", () => {
     const export_ = functionBody(page, "runExport");
 
-    expect(export_).toContain('document.createElement("canvas")');
     expect(export_).toContain("new FractalRenderer(canvas, fractalKind)");
-    expect(export_).toContain("renderer.renderFractal(config, onProgress)");
     // The frame, the size and the name come from the job, which the caller
     // built where the export was asked for, and the canvas the page shows is
     // not among them: it is neither read nor resized, so it keeps its size and
@@ -228,41 +225,21 @@ describe("a size larger than the screen", () => {
     expect(export_).not.toContain("canvasRef");
   });
 
-  it("saves the job's own name", () => {
+  it("leaves the file's name to the job", () => {
     // The naming is the caller's, so a canvas multiple and a wallpaper name
     // their files in the one place the choice is made.
     const export_ = functionBody(page, "runExport");
 
-    expect(export_).toContain("saveCanvasPng(canvas, job.name");
     expect(export_).not.toContain("exportFileName(");
     expect(export_).not.toContain("wallpaperFileName(");
   });
 });
 
 describe("an export running", () => {
-  it("says how far along it is, no more often than the throttle allows", () => {
-    const export_ = functionBody(page, "runExport");
-
-    expect(export_).toContain("exportProgressDue(now, exportReportedAtRef");
-    expect(export_).toContain("exportReportedAtRef.current = now");
+  it("says how far along it is", () => {
     // The button's own text, and it carries the percentage the render last
-    // reported.
+    // reported. The throttle that decides when it changes is the runner's.
     expect(page).toContain("Exporting... ${Math.round(exportState.progress");
-  });
-
-  it("offers a Cancel button that stops the render and discards the picture", () => {
-    const cancel = functionBody(page, "handleCancelExport");
-    const export_ = functionBody(page, "runExport");
-
-    expect(cancel).toContain("exportTokenRef.current++");
-    expect(cancel).toContain("cancelRender()");
-    // A picture that arrives after the token moved on is dropped rather than
-    // handed to the browser, and the check is before the save.
-    const dropped = export_.indexOf("if (token !== exportTokenRef.current)");
-    const saved = export_.indexOf("saveCanvasPng(canvas, job.name");
-
-    expect(dropped).toBeGreaterThan(-1);
-    expect(saved).toBeGreaterThan(dropped);
   });
 
   it("only runs one at a time", () => {
@@ -272,43 +249,14 @@ describe("an export running", () => {
     expect(page).toContain("disabled={downloadDisabled}");
   });
 
-  it("hands the export's memory back once the picture is saved", () => {
-    const release = functionBody(page, "releaseExport");
-
-    expect(release).toContain("canvas.width = 0");
-    expect(release).toContain("canvas.height = 0");
-    // The blob's URL is released as before, and the export's canvas goes when
-    // the browser has taken the blob rather than while it is still reading it.
+  it("releases the blob's URL as the download starts", () => {
+    // The save hands the browser its download, then lets the URL go in the
+    // next tick, so the browser has read the blob before it is released.
     expect(page).toContain("URL.revokeObjectURL(url)");
-
-    const export_ = functionBody(page, "runExport");
-    const settled = export_.indexOf("saveCanvasPng(canvas, name");
-    expect(export_.indexOf("releaseExport()", settled)).toBeGreaterThan(
-      settled,
-    );
   });
 });
 
 describe("an export that cannot be made", () => {
-  it("says so, and leaves the page usable", () => {
-    const export_ = functionBody(page, "runExport");
-
-    // A canvas the browser will not give an image buffer for is caught where
-    // it is created, and the failure is a message rather than a crash.
-    const creation = export_.indexOf("new FractalRenderer(canvas, fractalKind)");
-    const caught = export_.indexOf("catch (error)", creation);
-
-    expect(caught).toBeGreaterThan(creation);
-    expect(export_.indexOf("EXPORT_FAILED_MESSAGE", caught)).toBeGreaterThan(
-      caught,
-    );
-    // The same message when the browser declines to make the blob, which is
-    // the export's other way of not arriving.
-    expect(export_).toContain(
-      ': { kind: "error", text: EXPORT_FAILED_MESSAGE }',
-    );
-  });
-
   it("shows the message in a status region", () => {
     const status = page.indexOf('role="status"', page.indexOf('exportState.kind === "error"'));
 
