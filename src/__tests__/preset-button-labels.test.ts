@@ -1,48 +1,68 @@
+// @vitest-environment happy-dom
 /**
- * The Presets card is a dropdown and nothing else
+ * The Presets card as the page behaves: the Settings drawer's Presets card is
+ * a dropdown of built-in and saved views, with no row of built-in view buttons,
+ * and the drawer holds the custom preset manager.
  *
- * The Nearby strip over the canvas replaced the row of built-in view buttons
- * that used to sit under this dropdown, so no such row is left to clip a label.
- * The suite has no DOM, so this reads the `PresetSelector` source for what is
- * and is not in it, and the page for the strip that took the buttons' place.
+ * The source-reading assertions this replaces had no user-visible behaviour
+ * (they spelled out JSX tags, grid classes and component names), so they were
+ * dropped and named on bead fr-hcru; each remaining claim is checked against
+ * the rendered page.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { renderPage, settlePage } from "./support/renderPage";
 
-function source(path: string): string {
-  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+beforeEach(() => vi.useFakeTimers());
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Render the page settled and open the Settings drawer. */
+async function openSettings() {
+  renderPage();
+  await settlePage();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  return screen.getByRole("dialog", { name: "Settings" });
 }
 
-const selector = source("../components/ui/PresetSelector.tsx");
-const page = source("../app/FractalExplorer.tsx");
+function presetLabels(): string[] {
+  const select = screen.getByRole("combobox", {
+    name: "Presets",
+  }) as HTMLSelectElement;
+  return Array.from(select.options).map((option) => option.textContent ?? "");
+}
 
 describe("the Presets card", () => {
-  it("keeps its dropdown, listing built-in and saved views", () => {
-    expect(selector).toContain("<Select");
-    expect(selector).toContain('label="Presets"');
-    expect(selector).toContain("presetsForFractal(BUILTIN_PRESETS, fractal)");
-    expect(selector).toContain("presetsForFractal(customPresets, fractal)");
-    expect(selector).toContain("onChange={handlePresetChange}");
+  it("lists a built-in view and a saved view in its dropdown", async () => {
+    await openSettings();
+    expect(presetLabels()).toContain("Overview");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Current" }));
+    fireEvent.change(screen.getByLabelText("Preset Name"), {
+      target: { value: "My View" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(presetLabels()).toContain("My View");
   });
 
-  it("no longer has the row of built-in view buttons", () => {
-    expect(selector).not.toContain("<Button");
-    expect(selector).not.toContain('from "./Button"');
-    expect(selector).not.toMatch(/grid-cols-\d/);
-    expect(selector).not.toContain(
-      "builtins.map((preset) => (\n        <Button",
-    );
-  });
+  it("has no row of built-in view buttons and keeps the manager in the drawer", async () => {
+    const drawer = await openSettings();
+    const card = screen
+      .getByRole("heading", { name: "Presets" })
+      .closest("div") as HTMLElement;
 
-  it("still offers saved views and custom presets from the drawer", () => {
-    const drawer = page.slice(
-      page.indexOf("<SettingsDrawer"),
-      page.indexOf("</SettingsDrawer>"),
-    );
+    const presets = screen.getByRole("combobox", { name: "Presets" });
+    expect(card.contains(presets)).toBe(true);
+    expect(within(card).queryAllByRole("button")).toHaveLength(0);
 
-    expect(drawer).toContain("<PresetSelector");
-    expect(drawer).toContain("<CustomPresetManager");
+    expect(within(drawer).getByText("Custom Presets")).toBeTruthy();
+    expect(
+      within(drawer).getByRole("button", { name: "Save Current" }),
+    ).toBeTruthy();
   });
 });
