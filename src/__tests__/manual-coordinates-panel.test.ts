@@ -1,90 +1,128 @@
+// @vitest-environment happy-dom
 /**
- * The Manual Coordinates panel says what an Apply did
- *
- * The panel used to swallow both of its failures: a box it could not read was
- * skipped in silence, and a box of another shape than the view was fitted to it
- * with nothing to say so. What it says now is text rendered from state, and the
- * suite runs in Node with no DOM to render into, so this reads the page source
- * instead. The parts a source can check are the ones that carry the behaviour:
- * the message is in the panel and under the boxes, the check that refuses a box
- * runs before the setters that apply one, and typing in a box clears it.
- *
- * What the messages say is `checkManualBounds`'s own test's business.
+ * The Manual Coordinates panel as the page behaves: where its message appears,
+ * what an unreadable box and a box of another shape do, and how editing a box
+ * clears the message. It renders the page through `renderPage`, reading no
+ * source file.
  */
-import { readFileSync } from "node:fs";
-import { relative } from "node:path";
-import { fileURLToPath } from "node:url";
-
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-const SRC_DIRECTORY = fileURLToPath(new URL("..", import.meta.url));
-const PAGE_PATH = fileURLToPath(
-  new URL("../app/FractalExplorer.tsx", import.meta.url),
-);
-const page = readFileSync(PAGE_PATH, "utf8");
+import {
+  MANUAL_FITTED_MESSAGE,
+  MANUAL_NUMBER_MESSAGE,
+} from "../lib/manualBounds";
+import { renderPage } from "./support/renderPage";
 
-/**
- * The body of a `const NAME = ...` arrow function in a source, braces and all.
- *
- * The order of statements inside one handler is part of what makes it correct —
- * the refusal has to come before the apply — and a source walk is the only way
- * to see it without a browser.
- */
-function functionBody(source: string, name: string): string {
-  const declaration = source.indexOf(`const ${name} = `);
-  if (declaration === -1) throw new Error(`${name} is not in the page`);
+const BOXES = ["Min Real", "Max Real", "Min Imaginary", "Max Imaginary"];
+const FITTED = [["Min Real", "-1.5"], ["Max Real", "0.5"], ["Min Imaginary", "-0.5"], ["Max Imaginary", "0.5"]];
 
-  const open = source.indexOf("{", declaration);
-  let depth = 0;
+function openPanel(): void {
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+}
 
-  for (let index = open; index < source.length; index++) {
-    if (source[index] === "{") depth++;
-    if (source[index] === "}" && --depth === 0) {
-      return source.slice(open, index + 1);
-    }
+function panel(): HTMLElement {
+  const heading = screen.getByRole("heading", { name: "Manual Coordinates" });
+  if (heading.parentElement === null) {
+    throw new Error("the Manual Coordinates heading has no panel");
   }
+  return heading.parentElement;
+}
 
-  throw new Error(`unbalanced braces in ${name}`);
+function box(label: string): HTMLInputElement {
+  return within(panel()).getByLabelText(label) as HTMLInputElement;
+}
+
+function enter(values: Record<string, string>): void {
+  for (const [label, value] of Object.entries(values)) {
+    fireEvent.change(box(label), { target: { value } });
+  }
+}
+
+function enterFitted(): void {
+  enter(Object.fromEntries(FITTED));
+}
+
+function apply(): void {
+  fireEvent.click(
+    within(panel()).getByRole("button", { name: "Apply Coordinates" }),
+  );
+}
+
+function canvasLabel(): string {
+  const canvas = document.querySelector('canvas[role="img"]');
+  return canvas?.getAttribute("aria-label") ?? "";
+}
+
+function expectMessagePlace(message: HTMLElement): void {
+  const follows = (first: Node, second: Node) =>
+    (first.compareDocumentPosition(second) &
+      Node.DOCUMENT_POSITION_FOLLOWING) !==
+    0;
+  for (const label of BOXES) expect(follows(box(label), message)).toBe(true);
+  const button = within(panel()).getByRole("button", {
+    name: "Apply Coordinates",
+  });
+  expect(follows(message, button)).toBe(true);
 }
 
 describe("the manual coordinates panel", () => {
-  it("reads the page it is checking", () => {
-    expect(relative(SRC_DIRECTORY, PAGE_PATH)).toBe("app/FractalExplorer.tsx");
-    expect(page.length).toBeGreaterThan(1000);
+  it("shows its message under the four boxes and above Apply Coordinates", () => {
+    openPanel();
+    enter({ "Min Real": "" });
+    apply();
+    expectMessagePlace(within(panel()).getByRole("alert"));
+
+    enterFitted();
+    apply();
+    expectMessagePlace(within(panel()).getByRole("status"));
   });
 
-  it("shows its message under the four boxes, above the button that applies them", () => {
-    const lastBox = page.indexOf('label="Max Imaginary"');
-    const message = page.indexOf('role="alert"');
-    const applyButton = page.indexOf("Apply Coordinates");
+  it("refuses an unreadable box and leaves the view unmoved", () => {
+    openPanel();
+    const before = canvasLabel();
+    enter({ "Min Real": "" });
+    apply();
 
-    expect(lastBox).toBeGreaterThan(-1);
-    expect(message).toBeGreaterThan(lastBox);
-    expect(applyButton).toBeGreaterThan(message);
-  });
-
-  it("announces a refusal and only reports the fitted note", () => {
-    // An Apply that could not run is an error and interrupts; the note about a
-    // box of another shape is the answer to a request that was carried out.
-    expect(page).toContain('role="alert"');
-    expect(page).toContain('role="status"');
-  });
-
-  it("refuses a box before it applies one", () => {
-    const body = functionBody(page, "applyManualCoordinates");
-    const refusal = body.indexOf('setManualMessage({ kind: "error"');
-
-    expect(refusal).toBeGreaterThan(-1);
-    // The view is only touched after the refusal has had its chance: the
-    // setters that move it all come later in the handler.
-    for (const setter of ["setCenterX(", "setCenterY(", "setZoomLevel("]) {
-      expect(body.indexOf(setter)).toBeGreaterThan(refusal);
-    }
-  });
-
-  it("clears the message as soon as a box is edited", () => {
-    expect(functionBody(page, "editManualCoordinate")).toContain(
-      "setManualMessage(null)",
+    expect(within(panel()).getByRole("alert").textContent).toBe(
+      MANUAL_NUMBER_MESSAGE,
     );
+    expect(within(panel()).queryByRole("status")).toBeNull();
+    expect(canvasLabel()).toBe(before);
+  });
+
+  it("applies a box of another shape and reports it as a fitted note", () => {
+    openPanel();
+    const before = canvasLabel();
+    enterFitted();
+    apply();
+
+    expect(within(panel()).getByRole("status").textContent).toBe(
+      MANUAL_FITTED_MESSAGE,
+    );
+    expect(within(panel()).queryByRole("alert")).toBeNull();
+    expect(canvasLabel()).not.toBe(before);
+    expect(canvasLabel()).toContain("centre real -0.5, imaginary 0");
+  });
+
+  it("clears a refusal when a box is edited", () => {
+    openPanel();
+    enter({ "Min Real": "" });
+    apply();
+    expect(within(panel()).getByRole("alert")).toBeTruthy();
+
+    enter({ "Max Real": "0.5" });
+    expect(within(panel()).queryByRole("alert")).toBeNull();
+  });
+
+  it("clears the fitted note when a box is edited", () => {
+    openPanel();
+    enterFitted();
+    apply();
+    expect(within(panel()).getByRole("status")).toBeTruthy();
+
+    enter({ "Max Real": "0.6" });
+    expect(within(panel()).queryByRole("status")).toBeNull();
   });
 });
