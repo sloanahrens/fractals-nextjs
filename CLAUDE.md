@@ -129,7 +129,9 @@ let `places.test.ts` say what else it wants.
 
 `vitest.config.mts` includes `src/**/*.test.{ts,tsx}` in a node environment — no
 browser, no canvas package, no network — and `npm test` cannot reach the network,
-because the integration tier has a config of its own.
+because the integration tier has a config of its own. A test file that needs a
+DOM opts in on its first line with `// @vitest-environment happy-dom` (the
+harness is `src/__tests__/support/renderPage.tsx`); the default stays Node.
 
 - The `src/__tests__/*-panel.test.ts` files read component **source text with
   `readFileSync`, comments included**, because a node suite has no DOM. Many
