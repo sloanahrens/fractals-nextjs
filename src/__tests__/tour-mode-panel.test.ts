@@ -162,7 +162,6 @@ describe("a hop", () => {
     expect(select).toContain("if (!replace) beginJump();");
     // Nothing else a hop does writes history.
     expect(select).not.toContain("pushState");
-    expect(select).not.toContain("pushViewLink");
     expect(select).not.toContain("writeViewLink");
   });
 
@@ -180,11 +179,11 @@ describe("a hop", () => {
 
 describe("history", () => {
   it("leaves the address bar alone while a tour plays", () => {
-    const follower = effectContaining("pushViewLink(next, now)");
+    const follower = effectContaining("historyController.follow(");
 
     expect(follower).toMatch(/if \(tourPlaying\) return;/);
     expect(follower.indexOf("if (tourPlaying) return;")).toBeLessThan(
-      follower.indexOf("writeViewLink("),
+      follower.indexOf("historyController.follow("),
     );
     expect(page).toMatch(/tourPlaying,\s*\]\);/);
   });
