@@ -114,8 +114,9 @@ make test-docker    # npm ci, build, lint and typecheck in a node:22-alpine cont
 
 Nothing here holds a cloud credential, and nothing here updates production.
 Landings, staging, releases and teardown run as workflows in
-`.forgejo/workflows/`, and a release moves production only when the human
-pushes a protected tag. [docs/architecture.md](docs/architecture.md) covers the
+`.forgejo/workflows/`. The release bot, a program in the devops system, pushes
+the protected `v*` tag on a commit whose staging run passed, and that tag moves
+production. [docs/architecture.md](docs/architecture.md) covers the
 container contract (root `Dockerfile`, `$PORT` 8080, `/api/health`, no baked
 secrets), the workflows and the deploy program in `deploy/`.
 
