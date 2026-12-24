@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { FractalConfig } from "../../types/fractal";
 import { createExportRunner, type ExportState } from "../exportRun";
@@ -6,9 +6,15 @@ import { createExportRunner, type ExportState } from "../exportRun";
 const config = { width: 400, height: 300 } as FractalConfig;
 
 // The renderer sets the clock to each [at, progress] before reporting it.
-function fakes(reports: [number, number][] = [], holdSave = false) {
+// The save resolves true unless the test asks for false or holds it open.
+function fakes(
+  reports: [number, number][] = [],
+  saveOutcome: boolean | "hold" = true,
+) {
   let time = 0;
-  let finishSave: () => void = () => {};
+  let finishSave: (saved: boolean) => void = () => {};
+  let markSaveCalled: () => void = () => {};
+  const saveCalled = new Promise<void>((resolve) => (markSaveCalled = resolve));
   const states: ExportState[] = [];
   // The canvas size each state was set at, to see the release before idle.
   const sizesAtState: string[] = [];
@@ -22,7 +28,11 @@ function fakes(reports: [number, number][] = [], holdSave = false) {
     },
     save: async (canvas, name) => {
       saves.push([canvas, name, `${canvas.width}x${canvas.height}`]);
-      if (holdSave) await new Promise<void>((resolve) => (finishSave = resolve));
+      markSaveCalled();
+      if (saveOutcome === "hold") {
+        return new Promise<boolean>((resolve) => (finishSave = resolve));
+      }
+      return saveOutcome;
     },
     setState: (state) => {
       states.push(state);
@@ -47,7 +57,8 @@ function fakes(reports: [number, number][] = [], holdSave = false) {
     sizesAtState,
     canvases,
     saves,
-    finishSave: () => finishSave(),
+    saveCalled,
+    finishSave: (saved: boolean) => finishSave(saved),
   };
 }
 
@@ -70,23 +81,50 @@ describe("createExportRunner", () => {
   });
 
   it("releases the canvas and ends idle only after save settles", async () => {
-    const { runner, createRenderer, states, sizesAtState, canvases, finishSave } =
-      fakes([], true);
+    const {
+      runner,
+      createRenderer,
+      states,
+      sizesAtState,
+      canvases,
+      saves,
+      saveCalled,
+      finishSave,
+    } = fakes([], "hold");
 
     const run = runner.run({ config, name: "view.png", createRenderer });
-    // Flush every microtask the run can take up to the held save.
-    for (let i = 0; i < 10; i++) await Promise.resolve();
+    await saveCalled;
+    expect(saves).toHaveLength(1);
 
     // While the save is unsettled nothing is released and the run is not idle.
     expect(canvases[0]).toEqual({ width: 400, height: 300 });
     expect(states).toEqual([{ kind: "running", progress: 0 }]);
 
-    finishSave();
+    finishSave(true);
     await run;
 
     expect(canvases[0]).toEqual({ width: 0, height: 0 });
     expect(sizesAtState.at(-1)).toBe("0x0");
     expect(states.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("resolves without releasing the canvas or ending idle when the save is declined", async () => {
+    const { runner, createRenderer, states, canvases, saves } = fakes(
+      [],
+      false,
+    );
+
+    await runner.run({ config, name: "view.png", createRenderer });
+
+    expect(saves).toHaveLength(1);
+    expect(canvases[0]).toEqual({ width: 400, height: 300 });
+    expect(states).toEqual([{ kind: "running", progress: 0 }]);
+  });
+
+  it("types the save dependency to resolve a boolean", () => {
+    expectTypeOf<
+      Parameters<typeof createExportRunner>[0]["save"]
+    >().returns.toEqualTypeOf<Promise<boolean>>();
   });
 
   it("shows progress at most once per 250 ms", async () => {

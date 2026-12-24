@@ -23,12 +23,13 @@ export type ExportRenderer = {
 /**
  * The runner for PNG exports. A run reports progress no more often than
  * `exportProgressDue` allows, saves the picture, then shrinks the canvas to
- * nothing and ends idle.
+ * nothing and ends idle. When the browser declines the save, the run resolves
+ * without releasing the canvas or ending idle.
  */
 export function createExportRunner<C extends ExportCanvas>(deps: {
   createCanvas: () => C;
-  /** Resolves once the file is saved, and rejects when it is not. */
-  save: (canvas: C, name: string) => Promise<void>;
+  /** Resolves true once the file is saved, and false when the browser declined. */
+  save: (canvas: C, name: string) => Promise<boolean>;
   setState: (state: ExportState) => void;
   /** Milliseconds. */
   now: () => number;
@@ -59,7 +60,8 @@ export function createExportRunner<C extends ExportCanvas>(deps: {
         setState({ kind: "running", progress });
       });
 
-      await save(canvas, name);
+      const saved = await save(canvas, name);
+      if (!saved) return;
 
       // Shrinking the canvas is what frees its copy of the picture.
       canvas.width = 0;
