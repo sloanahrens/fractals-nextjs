@@ -6,6 +6,8 @@ import { EXPORT_FAILED_MESSAGE } from "../exportSize";
 
 const config = { width: 400, height: 300 } as FractalConfig;
 const errorState = { kind: "error", text: EXPORT_FAILED_MESSAGE } as const;
+const running = { kind: "running", progress: 0 } as const;
+const idle = { kind: "idle" } as const;
 
 // The renderer sets the clock to each [at, progress] before reporting it.
 // The save resolves true unless the test asks for false, rejection or a hold.
@@ -15,7 +17,7 @@ function fakes(
   failure: "canvas" | "renderer" | "render" | null = null,
 ) {
   let time = 0;
-  let finishSave: (saved: boolean) => void = () => {};
+  let finishSave: (saved: boolean | "reject") => void = () => {};
   let markSaveCalled: () => void = () => {};
   const saveCalled = new Promise<void>((resolve) => (markSaveCalled = resolve));
   const states: ExportState[] = [];
@@ -34,7 +36,9 @@ function fakes(
       saves.push([canvas, name, `${canvas.width}x${canvas.height}`]);
       markSaveCalled();
       if (saveOutcome === "hold") {
-        return new Promise<boolean>((resolve) => (finishSave = resolve));
+        return new Promise<boolean>((resolve, reject) => {
+          finishSave = (s) => (s === "reject" ? reject(new Error("save failed")) : resolve(s));
+        });
       }
       if (saveOutcome === "reject") throw new Error("save failed");
       return saveOutcome;
@@ -67,8 +71,30 @@ function fakes(
     canvases,
     saves,
     saveCalled,
-    finishSave: (saved: boolean) => finishSave(saved),
+    finishSave: (saved: boolean | "reject") => finishSave(saved),
   };
+}
+
+// A runner whose render waits until the test settles it. Each run gets its own render.
+function held() {
+  const states: ExportState[] = [];
+  const saves: unknown[] = [];
+  const canvases: { width: number; height: number }[] = [];
+  const renders: { progress: (n: number) => void; resolve: () => void; reject: (e: Error) => void }[] = [];
+  let canceled = 0;
+  const runner = createExportRunner({
+    createCanvas: () => { const canvas = { width: 0, height: 0 }; canvases.push(canvas); return canvas; },
+    save: async (canvas) => { saves.push(canvas); return true; },
+    setState: (state) => states.push(state),
+    now: () => 1000, // A progress report would be due if the run were current.
+  });
+  const createRenderer = () => ({
+    renderFractal(_: FractalConfig, progress: (n: number) => void) {
+      return new Promise<void>((resolve, reject) => renders.push({ progress, resolve: () => resolve(), reject }));
+    },
+    cancelRender() { canceled++; },
+  });
+  return { runner, createRenderer, states, saves, canvases, renders, canceled: () => canceled };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -172,5 +198,90 @@ describe("createExportRunner", () => {
       { kind: "running", progress: 0.5 },
       { kind: "idle" },
     ]);
+  });
+
+  it.each(["resolve", "reject"] as const)(
+    "cancel during a render stops it, releases the canvas, ends idle and ignores %s",
+    async (settle) => {
+      const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+      const h = held();
+      const run = h.runner.run({ config, name: "view.png", createRenderer: h.createRenderer });
+      h.runner.cancel();
+
+      expect(h.canceled()).toBe(1);
+      expect(h.canvases[0]).toEqual({ width: 0, height: 0 });
+      expect(h.states).toEqual([running, idle]);
+
+      h.renders[0].progress(0.5); // Due if the run were current.
+      if (settle === "resolve") h.renders[0].resolve();
+      else h.renders[0].reject(new Error("render failed"));
+      await run;
+
+      expect(h.saves).toEqual([]);
+      expect(h.states).toEqual([running, idle]);
+      expect(errorLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false, "reject"] as const)(
+    "cancel during the save ends idle with the canvas released and ignores a save settling %s",
+    async (outcome) => {
+      const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+      const f = fakes([], "hold");
+      const run = f.runner.run({ config, name: "view.png", createRenderer: f.createRenderer });
+      await f.saveCalled;
+      f.runner.cancel();
+
+      expect(f.canvases[0]).toEqual({ width: 0, height: 0 });
+      expect(f.sizesAtState.at(-1)).toBe("0x0");
+      expect(f.states.at(-1)).toEqual(idle);
+      const settled = f.states.length;
+
+      f.finishSave(outcome);
+      await run;
+      expect(f.states).toHaveLength(settled);
+      expect(f.states.at(-1)).toEqual(idle);
+      expect(errorLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves a newer export running when a canceled run then rejects", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = held();
+    const first = h.runner.run({ config, name: "one.png", createRenderer: h.createRenderer });
+    h.runner.cancel();
+    const second = h.runner.run({ config, name: "two.png", createRenderer: h.createRenderer });
+
+    h.renders[0].reject(new Error("render failed"));
+    await first;
+    expect(h.canvases[1]).toEqual({ width: 400, height: 300 });
+    expect(h.states.at(-1)).toEqual(running);
+    expect(errorLog).not.toHaveBeenCalled();
+
+    h.renders[1].resolve();
+    await second;
+    expect(h.saves).toEqual([h.canvases[1]]);
+    expect(h.states.at(-1)).toEqual(idle);
+  });
+
+  it("stop() releases without setState, and a run after stop() works", async () => {
+    const h = held();
+    const first = h.runner.run({ config, name: "one.png", createRenderer: h.createRenderer });
+    h.runner.stop();
+
+    expect(h.canceled()).toBe(1);
+    expect(h.canvases[0]).toEqual({ width: 0, height: 0 });
+    expect(h.states).toEqual([running]);
+
+    h.renders[0].resolve();
+    await first;
+    expect(h.saves).toEqual([]);
+    expect(h.states).toEqual([running]);
+
+    const second = h.runner.run({ config, name: "two.png", createRenderer: h.createRenderer });
+    h.renders[1].resolve();
+    await second;
+    expect(h.saves).toEqual([h.canvases[1]]);
+    expect(h.states).toEqual([running, running, idle]);
   });
 });
