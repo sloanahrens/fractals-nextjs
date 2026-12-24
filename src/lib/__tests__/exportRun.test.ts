@@ -1,15 +1,18 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { FractalConfig } from "../../types/fractal";
 import { createExportRunner, type ExportState } from "../exportRun";
+import { EXPORT_FAILED_MESSAGE } from "../exportSize";
 
 const config = { width: 400, height: 300 } as FractalConfig;
+const errorState = { kind: "error", text: EXPORT_FAILED_MESSAGE } as const;
 
 // The renderer sets the clock to each [at, progress] before reporting it.
-// The save resolves true unless the test asks for false or holds it open.
+// The save resolves true unless the test asks for false, rejection or a hold.
 function fakes(
   reports: [number, number][] = [],
-  saveOutcome: boolean | "hold" = true,
+  saveOutcome: boolean | "hold" | "reject" = true,
+  failure: "canvas" | "renderer" | "render" | null = null,
 ) {
   let time = 0;
   let finishSave: (saved: boolean) => void = () => {};
@@ -22,6 +25,7 @@ function fakes(
   const saves: [unknown, string, string][] = [];
   const runner = createExportRunner({
     createCanvas: () => {
+      if (failure === "canvas") throw new Error("no canvas");
       const canvas = { width: 0, height: 0 };
       canvases.push(canvas);
       return canvas;
@@ -32,6 +36,7 @@ function fakes(
       if (saveOutcome === "hold") {
         return new Promise<boolean>((resolve) => (finishSave = resolve));
       }
+      if (saveOutcome === "reject") throw new Error("save failed");
       return saveOutcome;
     },
     setState: (state) => {
@@ -41,15 +46,19 @@ function fakes(
     },
     now: () => time,
   });
-  const createRenderer = () => ({
-    async renderFractal(_: FractalConfig, onProgress: (n: number) => void) {
-      for (const [at, progress] of reports) {
-        time = at;
-        onProgress(progress);
-      }
-    },
-    cancelRender() {},
-  });
+  const createRenderer = () => {
+    if (failure === "renderer") throw new Error("no renderer");
+    return {
+      async renderFractal(_: FractalConfig, onProgress: (n: number) => void) {
+        if (failure === "render") throw new Error("render failed");
+        for (const [at, progress] of reports) {
+          time = at;
+          onProgress(progress);
+        }
+      },
+      cancelRender() {},
+    };
+  };
   return {
     runner,
     createRenderer,
@@ -61,6 +70,8 @@ function fakes(
     finishSave: (saved: boolean) => finishSave(saved),
   };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("createExportRunner", () => {
   it("saves under the job's name, releases the canvas and ends idle", async () => {
@@ -108,18 +119,34 @@ describe("createExportRunner", () => {
     expect(states.at(-1)).toEqual({ kind: "idle" });
   });
 
-  it("resolves without releasing the canvas or ending idle when the save is declined", async () => {
-    const { runner, createRenderer, states, canvases, saves } = fakes(
-      [],
-      false,
-    );
+  it.each([
+    ["canvas creation", true, "canvas", ["none"]],
+    ["renderer creation", true, "renderer", ["0x0"]],
+    ["render", true, "render", ["400x300", "0x0"]],
+    ["a declined save", false, null, ["400x300", "0x0"]],
+    ["a rejecting save", "reject", null, ["400x300", "0x0"]],
+  ] as const)(
+    "sets the error state and releases any canvas when %s fails",
+    async (_label, saveOutcome, failure, sizes) => {
+      const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { runner, createRenderer, states, sizesAtState, canvases } = fakes(
+        [],
+        saveOutcome,
+        failure,
+      );
 
-    await runner.run({ config, name: "view.png", createRenderer });
+      await expect(
+        runner.run({ config, name: "view.png", createRenderer }),
+      ).resolves.toBeUndefined();
 
-    expect(saves).toHaveLength(1);
-    expect(canvases[0]).toEqual({ width: 400, height: 300 });
-    expect(states).toEqual([{ kind: "running", progress: 0 }]);
-  });
+      expect(states.at(-1)).toEqual(errorState);
+      expect(sizesAtState).toEqual(sizes);
+      if (failure !== "canvas") {
+        expect(canvases[0]).toEqual({ width: 0, height: 0 });
+      }
+      expect(errorLog).toHaveBeenCalledTimes(failure === "render" ? 1 : 0);
+    },
+  );
 
   it("types the save dependency to resolve a boolean", () => {
     expectTypeOf<
