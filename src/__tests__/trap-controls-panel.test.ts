@@ -289,7 +289,7 @@ describe("what carries the trap", () => {
 
     expect(run).toContain("...(trap ? { trap } : {}),");
     expect(PAGE).toMatch(
-      /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*releaseExport,\s*\]/,
+      /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*exportRunner,\s*\]/,
     );
   });
 

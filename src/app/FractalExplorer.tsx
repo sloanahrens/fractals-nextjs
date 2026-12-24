@@ -56,12 +56,8 @@ import {
 } from "../lib/presets";
 import type { ThumbnailLook } from "../lib/placeThumbnails";
 import { downloadFileName } from "../lib/download";
-import {
-  EXPORT_FAILED_MESSAGE,
-  exportFileName,
-  exportProgressDue,
-  exportSizes,
-} from "../lib/exportSize";
+import { createExportRunner, type ExportState } from "../lib/exportRun";
+import { exportFileName, exportSizes } from "../lib/exportSize";
 import {
   EXPORT_SHAPES,
   SCREEN_SHAPE_ID,
@@ -1993,35 +1989,19 @@ export default function Home() {
 
   // What the export panel is doing: nothing, a picture still being drawn, or a
   // short message about one that could not be.
-  const [exportState, setExportState] = useState<
-    | { kind: "idle" }
-    | { kind: "running"; progress: number }
-    | { kind: "error"; text: string }
-  >({ kind: "idle" });
+  const [exportState, setExportState] = useState<ExportState>({ kind: "idle" });
 
-  // The export's own renderer and canvas, held so Cancel has something to stop
-  // and the memory can be handed back once the picture is done with.
-  const exportRendererRef = useRef<FractalRenderer | null>(null);
-  const exportCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  // Which export is the current one. Cancel moves it on, so a render that
-  // finishes afterwards is a picture nobody is waiting for.
-  const exportTokenRef = useRef(0);
-  // When the button's text last changed, for the progress throttle.
-  const exportReportedAtRef = useRef(0);
-
-  const releaseExport = useCallback(() => {
-    const canvas = exportCanvasRef.current;
-
-    exportRendererRef.current = null;
-    exportCanvasRef.current = null;
-
-    // Dropping the last reference frees the renderer's image buffer; shrinking
-    // the canvas is what frees the canvas's own copy of it.
-    if (canvas) {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-  }, []);
+  // The one runner for this mount. It holds the export in progress, so Cancel
+  // and the unmount reach that export only through this same runner.
+  const [exportRunner] = useState(() =>
+    createExportRunner({
+      createCanvas: () => document.createElement("canvas"),
+      save: (canvas, name) =>
+        new Promise<boolean>((resolve) => saveCanvasPng(canvas, name, resolve)),
+      setState: setExportState,
+      now: Date.now,
+    }),
+  );
 
   // Draw a picture on a canvas of its own and save it: a size larger than the
   // canvas on screen, or a wallpaper at a shape of its own. The canvas on
@@ -2041,63 +2021,20 @@ export default function Home() {
         ...(trap ? { trap } : {}),
       };
 
-      const token = ++exportTokenRef.current;
-      const canvas = document.createElement("canvas");
-
-      let renderer: FractalRenderer;
-      try {
-        canvas.width = job.width;
-        canvas.height = job.height;
-        renderer = new FractalRenderer(canvas, fractalKind);
-      } catch (error) {
-        // A canvas that big can be refused: no drawing context, or no memory
-        // for the image buffer behind it. Nothing has been drawn or saved, so
-        // the page stays exactly as it is and says why.
-        console.error("Error creating export canvas:", error);
-        setExportState({ kind: "error", text: EXPORT_FAILED_MESSAGE });
-        return;
-      }
-
-      exportRendererRef.current = renderer;
-      exportCanvasRef.current = canvas;
-      exportReportedAtRef.current = 0;
-      setExportState({ kind: "running", progress: 0 });
-
-      const onProgress = (value: number) => {
-        if (token !== exportTokenRef.current) return;
-
-        const now = Date.now();
-        if (!exportProgressDue(now, exportReportedAtRef.current)) return;
-
-        exportReportedAtRef.current = now;
-        setExportState({ kind: "running", progress: value });
-      };
-
-      try {
-        await renderer.renderFractal(config, onProgress);
-      } catch (error) {
-        console.error("Error rendering export:", error);
-        releaseExport();
-        setExportState({ kind: "error", text: EXPORT_FAILED_MESSAGE });
-        return;
-      }
-
-      // Cancel has already moved the token on and put the panel back to idle.
-      // A picture that arrives after that is one nobody asked for: it is
-      // dropped rather than saved.
-      if (token !== exportTokenRef.current) return;
-
-      saveCanvasPng(canvas, job.name, (saved) => {
-        // A save cancelled while the browser was making the blob is one
-        // nobody is waiting for, and the canvas has gone back already.
-        if (token !== exportTokenRef.current) return;
-
-        releaseExport();
-        setExportState(
-          saved
-            ? { kind: "idle" }
-            : { kind: "error", text: EXPORT_FAILED_MESSAGE },
-        );
+      await exportRunner.run({
+        config,
+        name: job.name,
+        createRenderer: (canvas) => {
+          try {
+            return new FractalRenderer(canvas, fractalKind);
+          } catch (error) {
+            // A canvas that big can be refused: no drawing context, or no memory
+            // for the image buffer behind it. The runner ends the export in its
+            // error state and the page stays usable.
+            console.error("Error creating export canvas:", error);
+            throw error;
+          }
+        },
       });
     },
     [
@@ -2106,19 +2043,13 @@ export default function Home() {
       colorOptions,
       trap,
       fractalKind,
-      releaseExport,
+      exportRunner,
     ],
   );
 
   const handleCancelExport = useCallback(() => {
-    // Take the token first. The render is between checkpoints, and the
-    // progress it would otherwise report — or the picture it would otherwise
-    // hand over — belongs to nobody once the user has said stop.
-    exportTokenRef.current++;
-    exportRendererRef.current?.cancelRender();
-    releaseExport();
-    setExportState({ kind: "idle" });
-  }, [releaseExport]);
+    exportRunner.cancel();
+  }, [exportRunner]);
 
   // Save what is on the canvas, or draw and save a version of it elsewhere: a
   // larger multiple of the canvas, or a shape of its own. The canvas holds the
@@ -2192,10 +2123,9 @@ export default function Home() {
   // picture to, so it is stopped along with the rest of the page's work.
   useEffect(
     () => () => {
-      exportTokenRef.current++;
-      exportRendererRef.current?.cancelRender();
+      exportRunner.stop();
     },
-    [],
+    [exportRunner],
   );
 
   // Preset handlers

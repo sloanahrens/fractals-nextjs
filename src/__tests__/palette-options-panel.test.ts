@@ -112,7 +112,7 @@ describe("the palette options in the page", () => {
     // The export re-runs when they move, so a picture saved after a settings
     // change is the picture the change made.
     expect(PAGE).toMatch(
-      /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*releaseExport,\s*\]/,
+      /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*exportRunner,\s*\]/,
     );
   });
 
