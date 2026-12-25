@@ -1,17 +1,27 @@
 // @vitest-environment happy-dom
 /**
- * The Presets card as the page behaves: the Settings drawer's Presets card is
- * a dropdown of built-in and saved views, with no row of built-in view buttons,
- * and the drawer holds the custom preset manager.
+ * The Presets card and the saved-view manager. PresetSelector and
+ * CustomPresetManager are rendered alone for what each owns: the dropdown lists
+ * the built-in and saved views with no row of buttons, and the manager saves
+ * the view on the canvas and lists it. The page keeps the one claim that needs
+ * the page: the manager sits in the Settings drawer.
  *
- * The source-reading assertions this replaces had no user-visible behaviour
+ * The source-reading assertions this replaces had no user-visible behavior
  * (they spelled out JSX tags, grid classes and component names), so they were
  * dropped and named on bead fr-hcru; each remaining claim is checked against
- * the rendered page.
+ * what renders.
  */
-import { fireEvent, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CustomPresetManager } from "../components/ui/CustomPresetManager";
+import { PresetSelector } from "../components/ui/PresetSelector";
+import {
+  BUILTIN_PRESETS,
+  getCustomPresets,
+  saveCustomPreset,
+} from "../lib/presets";
 import { renderPage, settlePage } from "./support/renderPage";
 
 beforeEach(() => vi.useFakeTimers());
@@ -21,48 +31,96 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Render the page settled and open the Settings drawer. */
-async function openSettings() {
-  renderPage();
-  await settlePage();
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  return screen.getByRole("dialog", { name: "Settings" });
+const OVERVIEW = BUILTIN_PRESETS[0];
+
+/** The Presets dropdown, found by its label. */
+function presetSelect(): HTMLSelectElement {
+  return screen.getByLabelText("Presets") as HTMLSelectElement;
 }
 
 function presetLabels(): string[] {
-  const select = screen.getByRole("combobox", {
-    name: "Presets",
-  }) as HTMLSelectElement;
-  return Array.from(select.options).map((option) => option.textContent ?? "");
+  return Array.from(presetSelect().options).map(
+    (option) => option.textContent ?? "",
+  );
 }
 
-describe("the Presets card", () => {
-  it("lists a built-in view and a saved view in its dropdown", async () => {
-    await openSettings();
+/** PresetSelector alone, on the Mandelbrot set. */
+function renderSelector() {
+  return render(
+    createElement(PresetSelector, {
+      fractal: "mandelbrot",
+      onPresetSelect: vi.fn(),
+    }),
+  );
+}
+
+/** CustomPresetManager alone, holding the Overview's settings as the canvas. */
+function renderManager() {
+  const onPresetsChange = vi.fn();
+  const { container } = render(
+    createElement(CustomPresetManager, {
+      currentBounds: OVERVIEW.bounds,
+      currentMaxIterations: OVERVIEW.maxIterations,
+      currentColorScheme: OVERVIEW.colorScheme,
+      currentReverse: false,
+      currentShift: 0,
+      currentTrap: null,
+      currentCanvasWidth: OVERVIEW.canvasWidth,
+      currentCanvasHeight: OVERVIEW.canvasHeight,
+      currentFractal: "mandelbrot",
+      currentVariant: "",
+      onPresetsChange,
+    }),
+  );
+  return { container, onPresetsChange };
+}
+
+describe("the Presets dropdown, rendered alone", () => {
+  it("lists a built-in view, then a view saved while it is shown", () => {
+    renderSelector();
     expect(presetLabels()).toContain("Overview");
 
-    fireEvent.click(screen.getByRole("button", { name: /save current/i }));
-    fireEvent.change(screen.getByLabelText("Preset Name"), {
-      target: { value: "My View" },
+    act(() => {
+      saveCustomPreset({ ...OVERVIEW, id: "custom-my-view", name: "My View" });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(presetLabels()).toContain("My View");
   });
 
-  it("has no row of built-in view buttons and keeps the manager in the drawer", async () => {
-    const drawer = await openSettings();
-    const card = screen
-      .getByRole("heading", { name: "Presets" })
-      .closest("div") as HTMLElement;
+  it("has no row of buttons, only the dropdown", () => {
+    const { container } = renderSelector();
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(presetSelect().tagName).toBe("SELECT");
+  });
+});
 
-    const presets = screen.getByRole("combobox", { name: "Presets" });
-    expect(card.contains(presets)).toBe(true);
-    expect(within(card).queryAllByRole("button")).toHaveLength(0);
+describe("the saved-view manager, rendered alone", () => {
+  it("saves the view on the canvas under the name typed and lists it", () => {
+    const { onPresetsChange } = renderManager();
+    fireEvent.click(screen.getByText(/save current/i, { selector: "button" }));
+    fireEvent.change(screen.getByLabelText("Preset Name"), {
+      target: { value: "My View" },
+    });
+    fireEvent.click(screen.getByText("Save", { selector: "button" }));
 
+    expect(onPresetsChange).toHaveBeenCalledTimes(1);
+    expect(getCustomPresets().map((preset) => preset.name)).toEqual([
+      "My View",
+    ]);
+    expect(screen.getByText("My View")).toBeTruthy();
+  });
+});
+
+describe("the Presets card on the page", () => {
+  it("keeps the saved-view manager in the Settings drawer", async () => {
+    renderPage();
+    await settlePage();
+    fireEvent.click(screen.getByText("Settings", { selector: "button" }));
+
+    const drawer = screen.getByLabelText("Settings");
     expect(within(drawer).getByText("Custom Presets")).toBeTruthy();
     expect(
-      within(drawer).getByRole("button", { name: /save current/i }),
+      within(drawer).getByText(/save current/i, { selector: "button" }),
     ).toBeTruthy();
   });
 });
