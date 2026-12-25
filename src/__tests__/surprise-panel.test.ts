@@ -1,135 +1,150 @@
+// @vitest-environment happy-dom
 /**
- * Surprise me and Auto-wander: the parts that live in markup
+ * Surprise me and Auto-wander as the page behaves: the top bar's button and
+ * what a press does to the view and the journey, the Settings drawer's card
+ * and its controls, and what the Help entries call the two.
  *
- * Which place a press picks is `surprise.test.ts`'s business. What a Node suite
- * with no DOM cannot render is the button and the Settings card, so this reads
- * the sources the way the Nearby strip and canvas-first page tests here do: the
- * button and its accessible name in the top bar, the press going through the
- * tile's handler, the Random walk checkbox gone from Navigation, and the
- * Auto-wander card in the drawer.
+ * The page is rendered through `renderPage` on fake timers and no source file
+ * is read. The source-reading assertions this replaces had no user-visible
+ * behaviour (the TopBar and drawer markup, the prop wiring, the handler body
+ * and the view object's field list), so they were dropped and named on bead
+ * fr-3y53.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { HELP_SECTIONS } from "../lib/helpEntries";
+import { renderPage, settlePage } from "./support/renderPage";
 
-function source(path: string): string {
-  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+beforeEach(() => vi.useFakeTimers());
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function canvasLabel(): string {
+  return (
+    document.querySelector('canvas[role="img"]')?.getAttribute("aria-label") ??
+    ""
+  );
 }
 
-const page = source("../app/FractalExplorer.tsx");
-const topBar = source("../components/ui/TopBar.tsx");
-const help = source("../lib/helpEntries.ts");
+/** Render the page settled and open the Settings drawer. */
+async function openSettings(): Promise<HTMLElement> {
+  renderPage();
+  await settlePage();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  return screen.getByRole("dialog", { name: "Settings" });
+}
 
-/** The body of the page's handler `name`, up to the next top-level `const`. */
-function handlerBody(name: string): string {
-  const start = page.indexOf(`const ${name} = `);
-  if (start === -1) throw new Error(`${name} is not in the page`);
-
-  const end = page.indexOf("\n  const ", start + 1);
-  return page.slice(start, end === -1 ? undefined : end);
+/** The card whose heading reads `title`, inside the Settings dialog. */
+function cardFor(dialog: HTMLElement, title: string): HTMLElement {
+  const heading = within(dialog).getByRole("heading", { name: title });
+  const card = heading.parentElement;
+  if (card === null) throw new Error(`the ${title} heading has no card`);
+  return card;
 }
 
 describe("the Surprise me button", () => {
-  it("is a button in the top bar whose name is 'Surprise me'", () => {
-    expect(topBar).toMatch(
-      /<button\s+type="button"\s+onClick=\{onSurprise\}[^>]*>\s*Surprise me\s*<\/button>/,
-    );
+  it("sits in the top bar after the title and is reachable by Tab", async () => {
+    renderPage();
+    await settlePage();
+
+    const button = screen.getByRole("button", {
+      name: "Surprise me",
+    }) as HTMLButtonElement;
+    const header = button.closest("header");
+    if (header === null) throw new Error("Surprise me is not in the top bar");
+    const title = screen.getByRole("heading", { name: "Fractal Explorer" });
+
+    expect(header.contains(title)).toBe(true);
+    expect(
+      title.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // A native button in the tab order, and the first control the bar offers.
+    expect(button.disabled).toBe(false);
+    expect(button.tabIndex).toBe(0);
+    expect(header.querySelector("button")).toBe(button);
+    button.focus();
+    expect(document.activeElement).toBe(button);
   });
 
-  it("sits between the title and the buttons on the right", () => {
-    const title = topBar.search(/<h1[^>]*>Fractal Explorer<\/h1>/);
-    const surprise = topBar.search(/>\s*Surprise me\s*<\/button>/);
+  it("moves the view and adds exactly one history entry when pressed", async () => {
+    const push = vi.spyOn(window.history, "pushState");
+    renderPage();
+    await settlePage();
+    push.mockClear();
+    const beforeLabel = canvasLabel();
+    const beforeHash = window.location.hash;
 
-    expect(title).toBeGreaterThan(-1);
-    expect(surprise).toBeGreaterThan(title);
-    expect(surprise).toBeLessThan(topBar.indexOf("onClick={onBack}"));
-  });
+    fireEvent.click(screen.getByRole("button", { name: "Surprise me" }));
+    await settlePage();
 
-  it("is disabled when there is no place to go, and reachable by Tab otherwise", () => {
-    expect(topBar).toContain("disabled={!canSurprise}");
-    // A native button is in the tab order; nothing may take it out.
-    expect(topBar).not.toContain("tabIndex={-1}");
-  });
-
-  it("is wired to the page's handler and the availability it works out", () => {
-    expect(page).toContain("onSurprise={handleSurprise}");
-    expect(page).toContain("canSurprise={canSurprise}");
-    expect(page).toContain(
-      "const canSurprise = surpriseTarget(placeView, PLACES, () => 0) !== null;",
-    );
-  });
-
-  it("goes to the place through the Nearby tile's handler", () => {
-    const body = handlerBody("handleSurprise");
-
-    expect(body).toContain("surpriseTarget(placeView, PLACES)");
-    // A hop nobody aimed at a place, so the palette goes back to the scheme's
-    // own colours with it — see `colour-controls-panel.test.ts`.
-    expect(body).toContain("handlePlaceSelect(target, { resetColour: true })");
-    // The tile's handler is the crossfade and the one history entry; Surprise
-    // me has no setters or push of its own to drift from it.
-    expect(body).not.toContain("setCenterX");
-    expect(body).not.toContain("pushState");
-    expect(body).not.toContain("beginJump");
-  });
-
-  it("measures the view from the page's own state", () => {
-    const start = page.indexOf("const placeView = {");
-    const view = page.slice(start, page.indexOf("};", start));
-
-    for (const field of [
-      "fractal: fractalType",
-      "variant",
-      "centerX",
-      "centerY",
-      "zoom: zoomLevel",
-    ]) {
-      expect(view, field).toContain(field);
-    }
+    expect(push).toHaveBeenCalledTimes(1);
+    const written = push.mock.calls[0][2] as string;
+    expect(written).not.toBe(beforeHash);
+    expect(window.location.hash).toBe(written);
+    expect(canvasLabel()).not.toBe(beforeLabel);
   });
 });
 
-describe("Auto-wander", () => {
-  const drawer = page.slice(
-    page.indexOf("<SettingsDrawer"),
-    page.indexOf("</SettingsDrawer>"),
-  );
-  const navigation = drawer.slice(
-    drawer.indexOf(">Navigation<"),
-    drawer.indexOf(">Auto-wander<"),
-  );
+describe("the Auto-wander card in Settings", () => {
+  it("is its own card with one checkbox, an interval box and a countdown line", async () => {
+    const dialog = await openSettings();
+    const card = cardFor(dialog, "Auto-wander");
 
-  it("reads the drawer it is checking", () => {
-    expect(drawer.length).toBeGreaterThan(1000);
-    expect(navigation.length).toBeGreaterThan(100);
+    const checkboxes = within(card).getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(1);
+    const toggle = within(card).getByRole("checkbox", {
+      name: "Auto-wander",
+    }) as HTMLInputElement;
+    expect(checkboxes[0]).toBe(toggle);
+    expect(toggle.checked).toBe(false);
+
+    const interval = within(card).getByLabelText(
+      "Seconds between steps",
+    ) as HTMLInputElement;
+    expect(interval.type).toBe("number");
+    expect(interval.value).toBe("5");
+
+    expect(card.textContent).not.toContain("Next step in about");
+    fireEvent.click(toggle);
+    expect(
+      within(card).getByText(/^Next step in about \d+ s$/).textContent,
+    ).toBe("Next step in about 5 s");
   });
 
-  it("is a card of its own whose checkbox reads Auto-wander", () => {
-    expect(drawer).toMatch(/<h3[^>]*>Auto-wander<\/h3>/);
-    expect(drawer).toContain('label="Auto-wander"');
-    expect(drawer.match(/label="Auto-wander"/g)).toHaveLength(1);
+  it("is not in the Navigation card", async () => {
+    const dialog = await openSettings();
+    const card = cardFor(dialog, "Auto-wander");
+    const navigation = cardFor(dialog, "Navigation");
+
+    expect(card).not.toBe(navigation);
+    expect(
+      within(navigation).queryByRole("checkbox", { name: "Auto-wander" }),
+    ).toBeNull();
+    expect(
+      within(navigation).queryByLabelText("Seconds between steps"),
+    ).toBeNull();
+    expect(navigation.textContent).not.toContain("Auto-wander");
   });
+});
 
-  it("keeps the interval box, the handlers and the countdown line", () => {
-    const card = drawer.slice(drawer.indexOf(">Auto-wander<"));
+describe("what Help calls them", () => {
+  it("names Auto-wander and Surprise me, and no random walk", () => {
+    const keys = HELP_SECTIONS.flatMap((section) =>
+      section.entries.map((entry) => entry.keys),
+    );
 
-    expect(card).toContain("onChange={handleWanderChange}");
-    expect(card).toContain('label="Seconds between steps"');
-    expect(card).toContain("onChange={handleWanderIntervalChange}");
-    expect(card).toContain("Next step in about");
-  });
+    expect(keys).toContain("Auto-wander");
+    expect(keys).toContain("Surprise me");
 
-  it("is gone from the Navigation card, and Random walk is named nowhere", () => {
-    expect(navigation).not.toContain("handleWanderChange");
-    expect(navigation).not.toContain("Seconds between steps");
-    expect(page).not.toContain("Random walk");
-    expect(page).not.toContain('label="Random walk"');
-  });
-
-  it("is what the Help overlay calls it, and Help describes Surprise me", () => {
-    expect(help).not.toMatch(/random walk/i);
-    expect(help).toContain('keys: "Auto-wander"');
-    expect(help).toContain('keys: "Surprise me"');
+    const text = HELP_SECTIONS.map((section) =>
+      [section.title, ...section.entries.flatMap((entry) => [entry.keys, entry.action])].join(
+        "\n",
+      ),
+    ).join("\n");
+    expect(text).not.toMatch(/random walk/i);
   });
 });
