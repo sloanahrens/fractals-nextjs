@@ -1,98 +1,130 @@
+// @vitest-environment happy-dom
 /**
- * Auto-wander's hops: the parts that live in the page's wiring
+ * Auto-wander's steps as the page behaves: the walk switched on from Settings,
+ * three drifts that move the view and keep the fractal and the Look, a fourth
+ * step that changes one of them and rewrites the history entry it is on, and a
+ * drift that settles on a blank picture, replaced at once by a hop.
  *
- * When a step is a hop, and when a blank landing forces one, is
- * `wanderControllerHops.test.ts`'s business. A Node suite with no DOM cannot
- * render the page, so this reads the source the way the tour and Nearby strip
- * panel tests do: the hop goes through the tile's handler, rewrites the history
- * entry rather than adding one, asks the tour engine with a state of its own,
- * and the detector is the canvas's.
+ * The page is rendered through `renderPage` on fake timers and no source file
+ * is read. The source-reading assertions this replaces had no user-visible
+ * behaviour (the step handler's statement order and its place against the
+ * settled-picture effect, the default of the hop's replace flag, the walk's and
+ * the tour's separate refs, the detector's call shape, the crossfade and the
+ * no-jump checks), so they were dropped and named on bead fr-ktx7.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { canvasIsBlank } from "../lib/blankView";
+import { renderPage, settlePage } from "./support/renderPage";
 
-function source(path: string): string {
-  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-}
+// The harness canvas reads as blank, so the walk's pictures are called not
+// blank unless a test says otherwise. Only the detector is replaced.
+vi.mock(import("../lib/blankView"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  canvasIsBlank: vi.fn(() => false),
+}));
 
-const page = source("../app/FractalExplorer.tsx");
-
-/** The `useEffect` that contains `needle`, up to the end of the file's next effect. */
-function effectContaining(needle: string): string {
-  const at = page.indexOf(needle);
-  if (at === -1) throw new Error(`${needle} is not in the page`);
-
-  const start = page.lastIndexOf("useEffect(", at);
-  const end = page.indexOf("\n  }", at);
-  return page.slice(start, end);
-}
-
-describe("the step handler", () => {
-  const step = effectContaining("wander.setStepHandler(");
-
-  it("takes the step's kind and hops to the next fractal and Look of the variety walk", () => {
-    expect(step).toMatch(/setStepHandler\(\(\{ hop \}\) =>/);
-    expect(step).toContain("nextWanderHop(");
-    expect(step).toContain("PLACES");
-    expect(step).toContain("FRACTAL_TYPES.map((type) => type.id)");
-    expect(step).toContain("wanderHopRef");
-    // The Look it starts from is the one on screen.
-    expect(step).toMatch(/placeView,\s*trap,/);
-  });
-
-  it("goes there through the tile's handler, replacing the entry, in the hop's Look", () => {
-    expect(step).toMatch(
-      /handlePlaceSelect\([\s\S]*?next\.place \?\? \{[^}]*\.\.\.placeView[^}]*\}[\s\S]*?replace: true,\s*trap: next\.look,/,
-    );
-    // Not the tour's crossfade, and not a jump.
-    expect(step).not.toContain("tour: true");
-    expect(step).not.toContain("beginJump");
-    expect(step).not.toContain("pushViewLink");
-  });
-
-  it("leaves the drift as it was", () => {
-    expect(step).toContain("nextWanderView(");
-    expect(step).toMatch(/applyView\(\{\s*centerX: next\.centerX/);
-  });
-
-  it("keeps the walk's own memory apart from the tour's", () => {
-    expect(page).toContain(
-      "const wanderHopRef = useRef<WanderVarietyState>(INITIAL_WANDER_VARIETY)",
-    );
-    expect(page).toContain(
-      "const tourEngineRef = useRef<TourState | null>(null)",
-    );
-  });
+beforeEach(() => {
+  vi.useFakeTimers();
+  // The walk seeds its random numbers from the clock, so a fixed time fixes
+  // which place each hop lands on.
+  vi.setSystemTime(new Date("2026-12-25T00:00:00Z"));
+  vi.mocked(canvasIsBlank).mockReturnValue(false);
 });
 
-describe("a blank landing", () => {
-  it("asks the canvas, through the blank-picture detector", () => {
-    expect(page).toMatch(
-      /wander\.setBlankDetector\(\(\) => \{[^}]*canvasIsBlank\(canvas\)/,
-    );
-  });
-
-  it("is reported when the picture has settled, after the handler is current", () => {
-    const handler = page.indexOf("wander.setStepHandler(");
-    const settled = page.indexOf("wander.notifySettled()");
-
-    expect(settled).toBeGreaterThan(-1);
-    expect(handler).toBeGreaterThan(-1);
-    expect(settled).toBeGreaterThan(handler);
-    expect(effectContaining("wander.notifySettled()")).toContain(
-      "pictureSettled",
-    );
-  });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-describe("a place chosen by the walk", () => {
-  it("is no jump: `replace` skips beginJump and the tile's click still begins one", () => {
-    expect(page).toContain("replace = tour");
-    expect(page).toContain("if (!replace) beginJump();");
-    expect(page).toContain(
-      "startCrossfade(target, tour ? TOUR_CROSSFADE_MS : CROSSFADE_MS)",
-    );
+/** The view link the page has written into the address bar. */
+function link(): URLSearchParams {
+  return new URLSearchParams(window.location.hash.slice(1));
+}
+
+/** Where the view is: its centre and zoom. */
+function viewNow(): string {
+  const fields = link();
+  return [fields.get("x"), fields.get("y"), fields.get("z")].join("|");
+}
+
+/** What is on screen: the fractal, its variant and its Look. */
+function kindNow(): string {
+  const fields = link();
+  return [fields.get("f"), fields.get("k"), fields.get("m")].join("|");
+}
+
+/** Render the page settled, switch Auto-wander on from Settings and close it. */
+async function startWalk(): Promise<void> {
+  renderPage();
+  await settlePage();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Settings" });
+  const heading = within(dialog).getByRole("heading", { name: "Auto-wander" });
+  const card = heading.parentElement as HTMLElement;
+  fireEvent.click(within(card).getByRole("checkbox", { name: "Auto-wander" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await settlePage();
+}
+
+let pointerX = 0;
+
+/**
+ * One step of the walk: the five seconds to it on the fake clock, then the page
+ * settles. A visitor's pointer moves first, so the tour's idle start (twenty
+ * seconds with no input) never takes the page at the walk's fourth step; the
+ * walk moves the view without input and does not reset that wait.
+ */
+async function stepOnce(): Promise<void> {
+  pointerX += 1;
+  window.dispatchEvent(new PointerEvent("pointermove", { clientX: pointerX }));
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  await settlePage();
+}
+
+describe("the walk's steps", () => {
+  it("moves the view on the first three steps, keeping the fractal and Look; the fourth changes one of them", async () => {
+    await startWalk();
+    const start = kindNow();
+
+    for (const drift of [1, 2, 3]) {
+      const before = viewNow();
+      await stepOnce();
+      expect(viewNow(), `drift ${drift}`).not.toBe(before);
+      expect(kindNow(), `drift ${drift}`).toBe(start);
+    }
+
+    await stepOnce();
+    expect(kindNow()).not.toBe(start);
+  });
+
+  it("rewrites the history entry it is on when it hops, adding none", async () => {
+    const push = vi.spyOn(window.history, "pushState");
+    const replace = vi.spyOn(window.history, "replaceState");
+    await startWalk();
+    for (let drift = 0; drift < 3; drift++) await stepOnce();
+    push.mockClear();
+    replace.mockClear();
+
+    const before = kindNow();
+    await stepOnce();
+
+    expect(kindNow()).not.toBe(before);
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalled();
+    expect(replace.mock.lastCall?.[2]).toBe(window.location.hash);
+  });
+
+  it("hops at once when a drift settles on a blank picture, before the next countdown", async () => {
+    vi.mocked(canvasIsBlank).mockReturnValue(true);
+    await startWalk();
+    const start = kindNow();
+
+    // The first countdown is a drift, so a change here is the blank landing's hop.
+    await stepOnce();
+    expect(kindNow()).not.toBe(start);
   });
 });
