@@ -63,6 +63,7 @@ describe("the palette settings on the surfaces that draw with them", () => {
   it("draws a PNG export with Reverse and Shift on screen", async () => {
     await openWithPalette();
     fireEvent.click(screen.getByText("Settings", { selector: "button" }));
+    await settlePage();
 
     // Screen size saves the canvas on screen as it is and draws nothing, so
     // the export is a larger multiple, which draws a canvas of its own. The
@@ -130,6 +131,7 @@ describe("the palette settings on the surfaces that draw with them", () => {
 
     // The swatch shows the colour the probe returned, not just that one is drawn.
     const probe = vi.mocked(probeAtPointer).mock.results.at(-1)?.value;
+    expect(probe).toBeDefined();
     expect(
       document
         .querySelector("[data-probe-colour]")
