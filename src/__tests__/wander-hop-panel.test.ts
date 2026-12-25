@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 /**
- * Auto-wander's steps as the page behaves: the walk switched on from Settings,
- * three drifts that move the view and keep the fractal and the Look, a fourth
- * step that changes one of them and rewrites the history entry it is on, and a
- * drift that settles on a blank picture, replaced at once by a hop.
+ * Auto-wander's steps as the page behaves: the walk switched on via the
+ * Settings checkbox, three drifts that move the view and keep the fractal and
+ * the Look, a fourth step that changes one of them and rewrites the history
+ * entry it is on, and a drift that settles on a blank picture, replaced at once
+ * by a hop.
+ *
+ * Every test sets a one-second step before switching the walk on, so each
+ * countdown is one render, and four steps finish well inside the tour's idle
+ * wait. The Settings drawer is never opened: SettingsDrawer keeps its controls
+ * mounted while it is closed, so the step field and the Auto-wander checkbox
+ * are used where they stand.
  *
  * The page is rendered through `renderPage` on fake timers and no source file
  * is read. The source-reading assertions this replaces had no user-visible
@@ -12,7 +19,7 @@
  * the tour's separate refs, the detector's call shape, the crossfade and the
  * no-jump checks), so they were dropped and named on bead fr-ktx7.
  */
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { canvasIsBlank } from "../lib/blankView";
@@ -55,34 +62,31 @@ function kindNow(): string {
   return [fields.get("f"), fields.get("k"), fields.get("m")].join("|");
 }
 
-/** Render the page settled, switch Auto-wander on from Settings and close it. */
+/** Render the page settled, set a one-second step and switch Auto-wander on. */
 async function startWalk(): Promise<void> {
   renderPage();
   await settlePage();
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.change(screen.getByLabelText("Seconds between steps"), {
+    target: { value: "1" },
+  });
 
-  const dialog = screen.getByRole("dialog", { name: "Settings" });
-  const heading = within(dialog).getByRole("heading", { name: "Auto-wander" });
-  const card = heading.parentElement as HTMLElement;
-  fireEvent.click(within(card).getByRole("checkbox", { name: "Auto-wander" }));
-
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  await settlePage();
+  const dialog = document.querySelector(
+    'dialog[aria-labelledby="settings-drawer-title"]',
+  );
+  const label = Array.from(dialog?.querySelectorAll("label") ?? []).find(
+    (candidate) => candidate.textContent === "Auto-wander",
+  );
+  const id = label?.getAttribute("for");
+  const checkbox = id ? document.getElementById(id) : null;
+  if (!(checkbox instanceof HTMLInputElement)) {
+    throw new Error("the Auto-wander checkbox is missing");
+  }
+  fireEvent.click(checkbox);
 }
 
-let pointerX = 0;
-
-/**
- * One step of the walk: the five seconds to it on the fake clock, then the page
- * settles. A visitor's pointer moves first, so the tour's idle start (twenty
- * seconds with no input) never takes the page at the walk's fourth step; the
- * walk moves the view without input and does not reset that wait.
- */
+/** Advance the fake clock one second so the walk takes one step. */
 async function stepOnce(): Promise<void> {
-  pointerX += 1;
-  window.dispatchEvent(new PointerEvent("pointermove", { clientX: pointerX }));
-  await act(() => vi.advanceTimersByTimeAsync(5_000));
-  await settlePage();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
 }
 
 describe("the walk's steps", () => {
@@ -105,12 +109,13 @@ describe("the walk's steps", () => {
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
     await startWalk();
-    for (let drift = 0; drift < 3; drift++) await stepOnce();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
     push.mockClear();
     replace.mockClear();
 
     const before = kindNow();
     await stepOnce();
+    await settlePage();
 
     expect(kindNow()).not.toBe(before);
     expect(push).not.toHaveBeenCalled();
@@ -122,9 +127,16 @@ describe("the walk's steps", () => {
     vi.mocked(canvasIsBlank).mockReturnValue(true);
     await startWalk();
     const start = kindNow();
+    const before = viewNow();
+    vi.mocked(canvasIsBlank).mockClear();
 
-    // The first countdown is a drift, so a change here is the blank landing's hop.
+    // The first countdown is a drift. Its settled picture is judged inside this
+    // one second, and the hop that replaces it is the walk's first hop: a fresh
+    // bag never opens with the pair on screen, so the kind must change.
     await stepOnce();
+    expect(canvasIsBlank).toHaveBeenCalled();
+    expect(viewNow()).not.toBe(before);
+    await settlePage();
     expect(kindNow()).not.toBe(start);
   });
 });

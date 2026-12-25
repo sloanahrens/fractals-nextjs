@@ -7,6 +7,11 @@
  * Custom keeps the current frame, and the boxes refill when the constant moves
  * another way.
  *
+ * Every test opens its view by a link, so reaching the starting view costs one
+ * render instead of walking through Settings. The Settings drawer is never
+ * opened: SettingsDrawer keeps its controls mounted while it is closed, so the
+ * constant select and the boxes are read where they stand.
+ *
  * The source-reading assertions this replaces had no user-visible behaviour
  * (statement order inside `editJuliaInput` and `handleVariantSelect`, the sync
  * effect's body, and JSX order), so they were dropped and named on bead
@@ -15,6 +20,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { defaultViewFor } from "../lib/fractalTypes";
 import { renderPage, settlePage } from "./support/renderPage";
 
 beforeEach(() => vi.useFakeTimers());
@@ -25,18 +31,40 @@ afterEach(() => {
 });
 
 const NAMED_CONSTANTS = ["Classic", "Dendrite", "Douady rabbit", "Siegel disk"];
+const MANDELBROT_LINK = "#v=1&f=mandelbrot";
+const CLASSIC_LINK = "#v=1&f=julia&k=Classic";
+const DENDRITE_LINK = "#v=1&f=julia&k=Dendrite";
+const CUSTOM_LINK = "#v=1&f=julia&k=custom:-0.8,0.156";
+const ZOOMED_JULIA_LINK = "#v=1&f=julia&k=Classic&x=0.1&y=-0.2&z=2";
 
-/** Render the page settled and open the Settings drawer. */
-async function openSettings(): Promise<void> {
+/** Open the page settled on the view a link names. */
+async function openAt(fragment: string): Promise<void> {
+  window.location.hash = fragment;
   renderPage();
   await settlePage();
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+}
+
+/**
+ * Move the open page to another view by its hash, inside `act` and without
+ * settling it: the caller reads the page straight away, or settles it once.
+ */
+function moveTo(fragment: string): void {
+  act(() => {
+    window.history.replaceState(null, "", fragment);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
+
+function selectFor(label: string): HTMLSelectElement {
+  const labelElement = screen.getByText(label, { selector: "label" });
+  const id = labelElement.getAttribute("for");
+  const select = id === null ? null : document.getElementById(id);
+  if (select === null) throw new Error(`no select labelled ${label}`);
+  return select as HTMLSelectElement;
 }
 
 function choose(label: string, optionText: string): void {
-  const select = screen.getByRole("combobox", {
-    name: label,
-  }) as HTMLSelectElement;
+  const select = selectFor(label);
   const option = Array.from(select.options).find(
     (candidate) => candidate.textContent === optionText,
   );
@@ -46,17 +74,16 @@ function choose(label: string, optionText: string): void {
   fireEvent.change(select, { target: { value: option.value } });
 }
 
-async function chooseJuliaConstant(optionText: string): Promise<void> {
-  choose("Julia constant", optionText);
-  await settlePage();
-}
-
-/** Render the Settings drawer with Julia on a custom constant. */
-async function openJuliaCustom(): Promise<void> {
-  await openSettings();
-  choose("Fractal", "Julia");
-  await settlePage();
-  await chooseJuliaConstant("Custom");
+/** The constant the select shows, or null where the view has no such select. */
+function shownConstant(): string | null {
+  const label = screen.queryByText("Julia constant", { selector: "label" });
+  const id = label?.getAttribute("for");
+  const select = id ? document.getElementById(id) : null;
+  if (!(select instanceof HTMLSelectElement)) return null;
+  return (
+    Array.from(select.options).find((option) => option.value === select.value)
+      ?.textContent ?? null
+  );
 }
 
 function box(label: string): HTMLInputElement {
@@ -79,21 +106,17 @@ function canvasLabel(): string {
 
 /** The custom-constant message, found by its status role and its box name. */
 function inputStatus(): string | null {
-  const status = screen
-    .queryAllByRole("status")
-    .find((element) => /^(Real|Imaginary)/.test(element.textContent ?? ""));
+  const status = Array.from(document.querySelectorAll('[role="status"]')).find(
+    (element) => /^(Real|Imaginary)/.test(element.textContent ?? ""),
+  );
   return status?.textContent ?? null;
 }
 
 describe("the custom Julia constant controls", () => {
   it("offers Custom after the named Julia constants", async () => {
-    await openSettings();
-    choose("Fractal", "Julia");
-    await settlePage();
+    await openAt(CLASSIC_LINK);
 
-    const select = screen.getByRole("combobox", {
-      name: "Julia constant",
-    }) as HTMLSelectElement;
+    const select = selectFor("Julia constant");
     const labels = Array.from(select.options).map(
       (option) => option.textContent,
     );
@@ -101,28 +124,34 @@ describe("the custom Julia constant controls", () => {
   });
 
   it("shows the Real and Imaginary boxes only for a Julia custom constant", async () => {
-    await openSettings();
+    // The Mandelbrot set, a named constant and Dendrite each show no boxes;
+    // reaching them by hash keeps this one settle, not one per view.
+    await openAt(MANDELBROT_LINK);
+    expect(shownConstant()).toBeNull();
     expect(screen.queryByLabelText("Real")).toBeNull();
     expect(screen.queryByLabelText("Imaginary")).toBeNull();
 
-    choose("Fractal", "Julia");
+    for (const [fragment, constant] of [
+      [CLASSIC_LINK, "Classic"],
+      [DENDRITE_LINK, "Dendrite"],
+    ]) {
+      moveTo(fragment);
+      expect(shownConstant(), fragment).toBe(constant);
+      expect(screen.queryByLabelText("Real"), fragment).toBeNull();
+      expect(screen.queryByLabelText("Imaginary"), fragment).toBeNull();
+    }
+
+    moveTo(CUSTOM_LINK);
     await settlePage();
-    expect(screen.queryByLabelText("Real")).toBeNull();
-    expect(screen.queryByLabelText("Imaginary")).toBeNull();
-
-    await chooseJuliaConstant("Custom");
-    const real = box("Real");
-    const imaginary = box("Imaginary");
-    expect(real.getAttribute("inputmode")).toBe("decimal");
-    expect(imaginary.getAttribute("inputmode")).toBe("decimal");
-
-    await chooseJuliaConstant("Dendrite");
-    expect(screen.queryByLabelText("Real")).toBeNull();
-    expect(screen.queryByLabelText("Imaginary")).toBeNull();
+    expect(shownConstant()).toBe("Custom");
+    expect(box("Real").getAttribute("inputmode")).toBe("decimal");
+    expect(box("Imaginary").getAttribute("inputmode")).toBe("decimal");
+    expect(box("Real").value).toBe("-0.8");
+    expect(box("Imaginary").value).toBe("0.156");
   });
 
   it("reports an unreadable entry and leaves the view unmoved", async () => {
-    await openJuliaCustom();
+    await openAt(CUSTOM_LINK);
     expect(viewFields().get("k")).toBe("custom:-0.8,0.156");
     const beforeHash = window.location.hash;
     const beforeLabel = canvasLabel();
@@ -136,7 +165,7 @@ describe("the custom Julia constant controls", () => {
   });
 
   it("changes the view for a readable pair", async () => {
-    await openJuliaCustom();
+    await openAt(CUSTOM_LINK);
     const beforeHash = window.location.hash;
 
     fireEvent.change(box("Real"), { target: { value: "0.25" } });
@@ -149,18 +178,18 @@ describe("the custom Julia constant controls", () => {
   });
 
   it("starts Custom from the constant drawn without reframing", async () => {
-    await openSettings();
-    choose("Fractal", "Julia");
-    await settlePage();
-    const defaultFrame = frameFields();
-
-    fireEvent.click(screen.getByRole("button", { name: "Zoom In" }));
-    await settlePage();
+    await openAt(ZOOMED_JULIA_LINK);
     const beforeFrame = frameFields();
     const beforeLabel = canvasLabel();
-    expect(beforeFrame).not.toEqual(defaultFrame);
+    const julia = defaultViewFor("julia");
+    expect(beforeFrame).not.toEqual([
+      String(julia.centerX),
+      String(julia.centerY),
+      String(julia.zoom),
+    ]);
 
-    await chooseJuliaConstant("Custom");
+    choose("Julia constant", "Custom");
+    await settlePage();
 
     expect(box("Real").value).toBe("-0.8");
     expect(box("Imaginary").value).toBe("0.156");
@@ -170,7 +199,7 @@ describe("the custom Julia constant controls", () => {
   });
 
   it("refills the boxes when the constant changes another way", async () => {
-    await openJuliaCustom();
+    await openAt(CUSTOM_LINK);
     expect(box("Real").value).toBe("-0.8");
     expect(box("Imaginary").value).toBe("0.156");
 
