@@ -8,7 +8,9 @@
  * another way.
  *
  * Every test opens its view by a link, so reaching the starting view costs one
- * render instead of walking through Settings.
+ * render instead of walking through Settings. The Settings drawer is never
+ * opened: SettingsDrawer keeps its controls mounted while it is closed, so the
+ * constant select and the boxes are read where they stand.
  *
  * The source-reading assertions this replaces had no user-visible behaviour
  * (statement order inside `editJuliaInput` and `handleVariantSelect`, the sync
@@ -72,6 +74,18 @@ function choose(label: string, optionText: string): void {
   fireEvent.change(select, { target: { value: option.value } });
 }
 
+/** The constant the select shows, or null where the view has no such select. */
+function shownConstant(): string | null {
+  const label = screen.queryByText("Julia constant", { selector: "label" });
+  const id = label?.getAttribute("for");
+  const select = id ? document.getElementById(id) : null;
+  if (!(select instanceof HTMLSelectElement)) return null;
+  return (
+    Array.from(select.options).find((option) => option.value === select.value)
+      ?.textContent ?? null
+  );
+}
+
 function box(label: string): HTMLInputElement {
   return screen.getByLabelText(label) as HTMLInputElement;
 }
@@ -113,19 +127,27 @@ describe("the custom Julia constant controls", () => {
     // The Mandelbrot set, a named constant and Dendrite each show no boxes;
     // reaching them by hash keeps this one settle, not one per view.
     await openAt(MANDELBROT_LINK);
+    expect(shownConstant()).toBeNull();
     expect(screen.queryByLabelText("Real")).toBeNull();
     expect(screen.queryByLabelText("Imaginary")).toBeNull();
 
-    for (const fragment of [CLASSIC_LINK, DENDRITE_LINK]) {
+    for (const [fragment, constant] of [
+      [CLASSIC_LINK, "Classic"],
+      [DENDRITE_LINK, "Dendrite"],
+    ]) {
       moveTo(fragment);
+      expect(shownConstant(), fragment).toBe(constant);
       expect(screen.queryByLabelText("Real"), fragment).toBeNull();
       expect(screen.queryByLabelText("Imaginary"), fragment).toBeNull();
     }
 
     moveTo(CUSTOM_LINK);
     await settlePage();
+    expect(shownConstant()).toBe("Custom");
     expect(box("Real").getAttribute("inputmode")).toBe("decimal");
     expect(box("Imaginary").getAttribute("inputmode")).toBe("decimal");
+    expect(box("Real").value).toBe("-0.8");
+    expect(box("Imaginary").value).toBe("0.156");
   });
 
   it("reports an unreadable entry and leaves the view unmoved", async () => {

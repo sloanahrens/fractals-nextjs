@@ -8,7 +8,9 @@
  *
  * Every test sets a one-second step before switching the walk on, so each
  * countdown is one render, and four steps finish well inside the tour's idle
- * wait.
+ * wait. The Settings drawer is never opened: SettingsDrawer keeps its controls
+ * mounted while it is closed, so the step field and the Auto-wander checkbox
+ * are used where they stand.
  *
  * The page is rendered through `renderPage` on fake timers and no source file
  * is read. The source-reading assertions this replaces had no user-visible
@@ -124,16 +126,17 @@ describe("the walk's steps", () => {
   it("hops at once when a drift settles on a blank picture, before the next countdown", async () => {
     vi.mocked(canvasIsBlank).mockReturnValue(true);
     await startWalk();
+    const start = kindNow();
     const before = viewNow();
     vi.mocked(canvasIsBlank).mockClear();
 
     // The first countdown is a drift. Its settled picture is judged inside this
-    // one second, so the hop follows before the next countdown. The hop lands on
-    // a catalogue place that may keep the fractal and Look, so only the judgement
-    // and the moved view are asserted, not a change of kind.
+    // one second, and the hop that replaces it is the walk's first hop: a fresh
+    // bag never opens with the pair on screen, so the kind must change.
     await stepOnce();
     expect(canvasIsBlank).toHaveBeenCalled();
     expect(viewNow()).not.toBe(before);
     await settlePage();
+    expect(kindNow()).not.toBe(start);
   });
 });
