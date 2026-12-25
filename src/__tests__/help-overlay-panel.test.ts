@@ -4,7 +4,9 @@
  * what it reports: its title, its entries, Close, a close event, a backdrop
  * click, and a click inside the panel. The page keeps what the page owns: the
  * Help button and the `?` key open it, a `?` typed in a text box does not,
- * reopening works, and each view key moves the canvas and is named in the help.
+ * Close and a backdrop click close it and the Help button reopens it (one
+ * test, because the lone component's `open` prop never changes), and each view
+ * key moves the canvas and is named in the help.
  *
  * The source-reading assertions this replaces had no user-visible behavior
  * (JSX order and prop wiring, exact component source spelling, statement order
@@ -100,15 +102,32 @@ describe("opening the help", () => {
     expect(helpDialog().open).toBe(false);
   });
 
-  it("reopens from the Help button after it has closed", async () => {
+});
+
+describe("closing and reopening the dialog on the page", () => {
+  // The one page test of closing: the page wires Close, a close event and a
+  // backdrop click to the dialog, and the Help button reopens it. Only the page
+  // can show the dialog shut, so this is not moved to HelpDialog alone.
+  it("closes with Close, a close event and a backdrop click, reopening between", async () => {
     const { showModal, dialog } = await openHelp();
+    fireEvent.click(within(dialog).getByText("Close", { selector: "button" }));
+    expect(dialog.open).toBe(false);
+
+    clickHelpButton();
+    expect(showModal).toHaveBeenCalledTimes(2);
+    expect(dialog.open).toBe(true);
+
     act(() => {
       dialog.dispatchEvent(new Event("close"));
     });
     expect(dialog.open).toBe(false);
+
     clickHelpButton();
-    expect(showModal).toHaveBeenCalledTimes(2);
+    expect(showModal).toHaveBeenCalledTimes(3);
     expect(dialog.open).toBe(true);
+
+    fireEvent.click(dialog);
+    expect(dialog.open).toBe(false);
   });
 });
 
@@ -175,6 +194,9 @@ describe("the view keys in the help and on the canvas", () => {
       clickHelpButton();
       const dialog = helpDialog();
       expect(dialog.textContent ?? "").toContain(key);
+      // Only the zoom-out row sets the hash. Clear it after every row so no
+      // later test starts from it; the page read it on its one render already.
+      window.location.hash = "";
     },
   );
 });

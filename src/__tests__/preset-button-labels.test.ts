@@ -3,8 +3,10 @@
  * The Presets card and the saved-view manager. PresetSelector and
  * CustomPresetManager are rendered alone for what each owns: the dropdown lists
  * the built-in and saved views with no row of buttons, and the manager saves
- * the view on the canvas and lists it. The page keeps the one claim that needs
- * the page: the manager sits in the Settings drawer.
+ * the view on the canvas and lists it. The page keeps the claims that need the
+ * page, in one test: the card holds the dropdown and no view buttons, the
+ * manager sits in the Settings drawer, and a view saved through the manager
+ * reaches the dropdown.
  *
  * The source-reading assertions this replaces had no user-visible behavior
  * (they spelled out JSX tags, grid classes and component names), so they were
@@ -112,15 +114,30 @@ describe("the saved-view manager, rendered alone", () => {
 });
 
 describe("the Presets card on the page", () => {
-  it("keeps the saved-view manager in the Settings drawer", async () => {
+  // One page test: only the page places the card and the manager in the drawer,
+  // and only the page feeds a saved view from the manager to the dropdown.
+  it("keeps the dropdown and no view buttons in the card, the manager in the drawer, and lists a view saved through it", async () => {
     renderPage();
     await settlePage();
     fireEvent.click(screen.getByText("Settings", { selector: "button" }));
 
     const drawer = screen.getByLabelText("Settings");
+    const card = screen
+      .getByText("Presets", { selector: "h3" })
+      .closest("div") as HTMLElement;
+    expect(card.contains(presetSelect())).toBe(true);
+    expect(card.querySelectorAll("button")).toHaveLength(0);
+    expect(presetLabels()).toContain("Overview");
+
     expect(within(drawer).getByText("Custom Presets")).toBeTruthy();
-    expect(
+    fireEvent.click(
       within(drawer).getByText(/save current/i, { selector: "button" }),
-    ).toBeTruthy();
+    );
+    fireEvent.change(within(drawer).getByLabelText("Preset Name"), {
+      target: { value: "My View" },
+    });
+    fireEvent.click(within(drawer).getByText("Save", { selector: "button" }));
+
+    expect(presetLabels()).toContain("My View");
   });
 });
