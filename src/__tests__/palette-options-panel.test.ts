@@ -1,148 +1,139 @@
+// @vitest-environment happy-dom
 /**
- * The palette options in the page: the half of them a Node suite cannot render.
+ * The palette settings on the surfaces that draw with them: the PNG export, the
+ * Nearby strip, the Math card and the point the probe reads.
  *
- * That the mapping reverses and shifts a colour, that a link writes and reads
- * the two keys, and that a render or a repaint draws them are the pure
- * modules' own tests' business. What is decided here — in
- * `FractalExplorer.tsx` and nowhere else — is that the page holds the two
- * settings as part of the view, that a link moves them like every other field,
- * that the picture on the canvas and the picture an export draws are drawn with
- * them, and that the two surfaces that show a picture of this view — the
- * Nearby strip's tiles and the Math card's plot — are told about them too.
- *
- * The suite runs in Node with no DOM to render into, so this reads the page
- * source, the way the other panel tests here do.
+ * Opening a link, the Reverse repaint and Reset View are covered by
+ * palette-view-page.test.ts, so their assertions are not repeated here. Each
+ * test opens the page from a link that carries the palette and renders it once,
+ * so a test does one render and no more. The export is read from the config its
+ * renderer was given, since renderPage stubs the pixel drawing. The strip, the
+ * card and the probe are each mocked with the original kept, so the page hands
+ * them what it hands them and the real component or rule still runs.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { MathCard } from "../components/ui/MathCard";
+import { NearbyStrip } from "../components/ui/NearbyStrip";
+import { FractalRenderer } from "../lib/fractalRenderer";
+import { colourCss, probeAtPointer } from "../lib/mathProbe";
+import { renderPage, settlePage } from "./support/renderPage";
 
-const PAGE_PATH = fileURLToPath(
-  new URL("../app/FractalExplorer.tsx", import.meta.url),
-);
-const PAGE = readFileSync(PAGE_PATH, "utf8");
+vi.mock("../components/ui/MathCard", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../components/ui/MathCard")>();
+  return { ...actual, MathCard: vi.fn(actual.MathCard) };
+});
 
-/** The body of a `const NAME = ...` function in a source, braces and all. */
-function functionBody(source: string, name: string): string {
-  const declaration = source.indexOf(`const ${name} = `);
-  if (declaration === -1) throw new Error(`${name} is not in the page`);
+vi.mock("../components/ui/NearbyStrip", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../components/ui/NearbyStrip")>();
+  return { ...actual, NearbyStrip: vi.fn(actual.NearbyStrip) };
+});
 
-  const open = source.indexOf("{", declaration);
-  let depth = 0;
+vi.mock("../lib/mathProbe", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/mathProbe")>();
+  return { ...actual, probeAtPointer: vi.fn(actual.probeAtPointer) };
+});
 
-  for (let index = open; index < source.length; index++) {
-    if (source[index] === "{") depth++;
-    if (source[index] === "}" && --depth === 0) {
-      return source.slice(open, index + 1);
-    }
-  }
+const PALETTE = { reverse: true, shift: 0.25 };
+const LINK_WITH_PALETTE = "#v=1&r=1&o=0.25";
 
-  throw new Error(`unbalanced braces in ${name}`);
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.mocked(MathCard).mockClear();
+  vi.mocked(NearbyStrip).mockClear();
+  vi.mocked(probeAtPointer).mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Open the page from a link that carries Reverse and a Shift of 25%, and render it once. */
+async function openWithPalette(): Promise<void> {
+  window.location.hash = LINK_WITH_PALETTE;
+  renderPage();
+  await settlePage();
 }
 
-describe("the palette options in the page", () => {
-  it("reads the page it is checking", () => {
-    expect(PAGE_PATH.endsWith("app/FractalExplorer.tsx")).toBe(true);
-    expect(PAGE.length).toBeGreaterThan(10_000);
-    expect(PAGE).toContain("export default function Home()");
-  });
+describe("the palette settings on the surfaces that draw with them", () => {
+  it("draws a PNG export with Reverse and Shift on screen", async () => {
+    await openWithPalette();
+    fireEvent.click(screen.getByText("Settings", { selector: "button" }));
 
-  it("holds the two settings as part of the view, opened on the page's defaults", () => {
-    // Initialised from the one object a link's missing fields fall back on, so
-    // a fresh visit and a link that says nothing about them are one view.
-    expect(PAGE).toContain(
-      "const [reverse, setReverse] = useState(DEFAULT_VIEW_LINK_UPDATES.reverse);",
+    // Screen size saves the canvas on screen as it is and draws nothing, so
+    // the export is a larger multiple, which draws a canvas of its own. The
+    // change settles before the spy starts, so the spy sees the click's renders.
+    fireEvent.change(screen.getByLabelText("Export size"), {
+      target: { value: "4" },
+    });
+    await settlePage();
+    const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
+
+    fireEvent.click(screen.getByText("Download PNG", { selector: "button" }));
+    await settlePage();
+
+    // The page draws its picture and thumbnails too, so the export is the one
+    // render at 4x, and it is given the palette the canvas was drawn in.
+    const exports = renderFractal.mock.calls.filter(
+      ([config]) => config.width === 3200,
     );
-    expect(PAGE).toContain(
-      "const [shift, setShift] = useState(DEFAULT_VIEW_LINK_UPDATES.shift);",
-    );
+    expect(exports).toHaveLength(1);
+    const [config] = exports[0] ?? [];
+    expect(config).toMatchObject({ width: 3200, height: 2400 });
+    expect(config?.colorOptions).toEqual(PALETTE);
   });
 
-  it("passes them on as one memoized object, so its identity holds while they do", () => {
-    // A fresh object a render would have every surface that takes it in a
-    // dependency list asking for a picture again on every render.
-    expect(PAGE).toContain("const colorOptions = useMemo<ColorOptions>(");
-    expect(PAGE).toContain("() => ({ reverse, shift }),");
-    expect(PAGE).toContain("[reverse, shift],");
+  it("gives the Nearby strip the palette its tiles are drawn in", async () => {
+    await openWithPalette();
+
+    const strip = vi.mocked(NearbyStrip).mock.lastCall?.[0];
+    expect(strip?.colorOptions).toMatchObject(PALETTE);
   });
 
-  it("moves both when a link is put into effect, like every other field", () => {
-    const apply = functionBody(PAGE, "applyViewLink");
+  it("gives the Math card the palette its plot is drawn in", async () => {
+    await openWithPalette();
 
-    expect(apply).toContain("setReverse(updates.reverse);");
-    expect(apply).toContain("setShift(updates.shift);");
+    const card = vi.mocked(MathCard).mock.lastCall?.[0];
+    expect(card?.colorOptions).toMatchObject(PALETTE);
   });
 
-  it("writes them into the link the address bar follows", () => {
-    // The fields are spelled once, in `viewLinkFor`, which takes the Shift to
-    // write: the view's own for everything that follows the view, and the
-    // palette actually on the canvas for a link the visitor copies while the
-    // palette is cycling.
-    const link = functionBody(PAGE, "viewLinkFor");
+  it("reads the point under the pointer in the palette, and shows the colour", async () => {
+    await openWithPalette();
+    fireEvent.click(within(screen.getByLabelText(/^Math:/)).getByText("More"));
+    await settlePage();
 
-    expect(link).toContain("reverse,");
-    expect(link).toContain("shift: shiftValue,");
-    expect(PAGE).toContain(
-      "const currentLink = useMemo(() => viewLinkFor(shift), [viewLinkFor, shift]);",
-    );
-  });
+    const canvas = document.querySelector(
+      'canvas[role="img"]',
+    ) as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 });
+    await settlePage();
 
-  it("draws the canvas with them, and repaints from kept counts with them", () => {
-    const draw = functionBody(PAGE, "drawCanvas");
+    // probeAtPointer takes (kind, x, y, rect, width, height, bounds,
+    // maxIterations, scheme, options, trap): the palette is the tenth argument.
+    expect(vi.mocked(probeAtPointer).mock.lastCall?.[9]).toMatchObject(PALETTE);
 
-    // The config every render is made of carries them...
-    expect(draw).toContain("colorOptions,");
-    // ...and the repaint a colour change is, which colours the counts the last
-    // render left, is asked for in the same settings: a repaint without them
-    // would put the scheme's plain colours over a picture drawn reversed.
-    expect(draw).toMatch(
-      /renderer\.recolour\(\s*colorScheme,\s*effectiveMaxIterations,\s*colorOptions,\s*trap \?\? undefined,\s*\)/,
-    );
-    // The draw re-runs when they move, which is what a settings change is.
-    expect(PAGE).toContain(
-      "[bounds, effectiveMaxIterations, colorScheme, colorOptions, trap, wander]",
-    );
-  });
-
-  it("draws an export with them, so a saved picture is the picture on screen", () => {
-    const run = functionBody(PAGE, "runExport");
-
-    expect(run).toContain("colorOptions,");
-    // The export re-runs when they move, so a picture saved after a settings
-    // change is the picture the change made.
-    expect(PAGE).toMatch(
-      /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*exportRunner,\s*\]/,
-    );
-  });
-
-  it("probes the picture with them, so the swatch is the colour on screen", () => {
-    const probe = PAGE.indexOf("probeAtPointer(");
-    const call = PAGE.slice(probe, probe + 400);
-
-    expect(call).toContain("colorOptions,");
-  });
-
-  it("tells the strip and the Math card about them, which show this view's colours", () => {
-    /** A JSX element's own text, from its tag to the tag that closes it. */
-    const element = (tag: string) => {
-      const start = PAGE.indexOf(tag);
-      if (start === -1) throw new Error(`${tag} is not in the page`);
-
-      return PAGE.slice(start, PAGE.indexOf("/>", start));
-    };
-
-    // The tiles are drawn in the colours a click applies (the palette's two
-    // settings and the trap, `thumbnailLook`), and the plot's dots in the
-    // picture's own palette.
-    expect(element("<NearbyStrip")).toContain("colorOptions={thumbnailLook}");
-    expect(element("<MathCard")).toContain("colorOptions={colorOptions}");
-  });
-
-  it("puts them back when Reset View does", () => {
-    const reset = functionBody(PAGE, "resetToDefault");
-
-    expect(reset).toContain("setReverse(DEFAULT_VIEW_LINK_UPDATES.reverse);");
-    expect(reset).toContain("setShift(DEFAULT_VIEW_LINK_UPDATES.shift);");
+    // The swatch shows the colour the probe returned, not just that one is drawn.
+    const probe = vi.mocked(probeAtPointer).mock.results.at(-1)?.value;
+    expect(
+      document
+        .querySelector("[data-probe-colour]")
+        ?.getAttribute("data-probe-colour"),
+    ).toBe(colourCss(probe.colour));
   });
 });
