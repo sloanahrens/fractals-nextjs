@@ -13,5 +13,8 @@ export default defineConfig({
     // with `// @vitest-environment happy-dom`. No network either way.
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    // The gate runs on the ci-aux runner, which has 4 cores shared by two
+    // jobs, so more workers than cores starve the page tests of CPU.
+    maxWorkers: 4,
   },
 });
