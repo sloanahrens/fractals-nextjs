@@ -18,6 +18,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { defaultViewFor } from "../lib/fractalTypes";
 import { renderPage, settlePage } from "./support/renderPage";
 
 beforeEach(() => vi.useFakeTimers());
@@ -39,6 +40,17 @@ async function openAt(fragment: string): Promise<void> {
   window.location.hash = fragment;
   renderPage();
   await settlePage();
+}
+
+/**
+ * Move the open page to another view by its hash, inside `act` and without
+ * settling it: the caller reads the page straight away, or settles it once.
+ */
+function moveTo(fragment: string): void {
+  act(() => {
+    window.history.replaceState(null, "", fragment);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
 }
 
 function selectFor(label: string): HTMLSelectElement {
@@ -97,30 +109,23 @@ describe("the custom Julia constant controls", () => {
     expect(labels).toEqual([...NAMED_CONSTANTS, "Custom"]);
   });
 
-  it("shows no Real or Imaginary boxes for the Mandelbrot set", async () => {
+  it("shows the Real and Imaginary boxes only for a Julia custom constant", async () => {
+    // The Mandelbrot set, a named constant and Dendrite each show no boxes;
+    // reaching them by hash keeps this one settle, not one per view.
     await openAt(MANDELBROT_LINK);
     expect(screen.queryByLabelText("Real")).toBeNull();
     expect(screen.queryByLabelText("Imaginary")).toBeNull();
-  });
 
-  it("shows no Real or Imaginary boxes for a named Julia constant", async () => {
-    await openAt(CLASSIC_LINK);
-    expect(screen.queryByLabelText("Real")).toBeNull();
-    expect(screen.queryByLabelText("Imaginary")).toBeNull();
-  });
+    for (const fragment of [CLASSIC_LINK, DENDRITE_LINK]) {
+      moveTo(fragment);
+      expect(screen.queryByLabelText("Real"), fragment).toBeNull();
+      expect(screen.queryByLabelText("Imaginary"), fragment).toBeNull();
+    }
 
-  it("shows the Real and Imaginary boxes for a Julia custom constant", async () => {
-    await openAt(CUSTOM_LINK);
-    const real = box("Real");
-    const imaginary = box("Imaginary");
-    expect(real.getAttribute("inputmode")).toBe("decimal");
-    expect(imaginary.getAttribute("inputmode")).toBe("decimal");
-  });
-
-  it("shows no Real or Imaginary boxes for the Dendrite constant", async () => {
-    await openAt(DENDRITE_LINK);
-    expect(screen.queryByLabelText("Real")).toBeNull();
-    expect(screen.queryByLabelText("Imaginary")).toBeNull();
+    moveTo(CUSTOM_LINK);
+    await settlePage();
+    expect(box("Real").getAttribute("inputmode")).toBe("decimal");
+    expect(box("Imaginary").getAttribute("inputmode")).toBe("decimal");
   });
 
   it("reports an unreadable entry and leaves the view unmoved", async () => {
@@ -154,7 +159,12 @@ describe("the custom Julia constant controls", () => {
     await openAt(ZOOMED_JULIA_LINK);
     const beforeFrame = frameFields();
     const beforeLabel = canvasLabel();
-    expect(beforeFrame).not.toEqual(["0", "0", "1"]);
+    const julia = defaultViewFor("julia");
+    expect(beforeFrame).not.toEqual([
+      String(julia.centerX),
+      String(julia.centerY),
+      String(julia.zoom),
+    ]);
 
     choose("Julia constant", "Custom");
     await settlePage();

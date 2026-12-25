@@ -124,11 +124,16 @@ describe("the walk's steps", () => {
   it("hops at once when a drift settles on a blank picture, before the next countdown", async () => {
     vi.mocked(canvasIsBlank).mockReturnValue(true);
     await startWalk();
-    const start = kindNow();
+    const before = viewNow();
+    vi.mocked(canvasIsBlank).mockClear();
 
-    // The first countdown is a drift, so a change here is the blank landing's hop.
+    // The first countdown is a drift. Its settled picture is judged inside this
+    // one second, so the hop follows before the next countdown. The hop lands on
+    // a catalogue place that may keep the fractal and Look, so only the judgement
+    // and the moved view are asserted, not a change of kind.
     await stepOnce();
+    expect(canvasIsBlank).toHaveBeenCalled();
+    expect(viewNow()).not.toBe(before);
     await settlePage();
-    expect(kindNow()).not.toBe(start);
   });
 });
