@@ -1,194 +1,132 @@
+// @vitest-environment happy-dom
 /**
- * Driving the view from the keyboard anywhere on the page: the page's half
+ * The rest of the page keyboard, as a visitor meets it: a key the page acts on
+ * has its default taken away and a key it ignores keeps it, a key that stops a
+ * running tour does not also move the view, and the Help's Keyboard section
+ * names the arrow, zoom and reset keys as working anywhere on the page. It
+ * renders the page through `renderPage` on fake timers and reads no source file.
  *
- * Which press belongs to the page, and which to the control under the
- * pointer's focus, is `pageKeys.ts` and is tested in Node without a browser
- * (`src/lib/__tests__/pageKeys.test.ts`). What this reads is the wiring in
- * `FractalExplorer.tsx` that a Node suite cannot render: the listener, the
- * facts about the focused element it hands the rule, and what the page does
- * with each answer.
- *
- * The step and the bounds maths are `canvasNavigation.ts`'s and unchanged, so
- * they are not re-checked here; that the page offers exactly the keys the
- * canvas's own switch reads is pinned with the rule itself.
+ * Which presses move the view are `page-keys-view.test.ts`'s. The assertions
+ * that checked the same presses here were dropped in favour of that suite.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { HELP_SECTIONS } from "../lib/helpEntries";
+import { renderPage, settlePage } from "./support/renderPage";
 
-function source(path: string): string {
-  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+beforeEach(() => vi.useFakeTimers());
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** The view the canvas says it shows, as the page words it. */
+function canvasLabel(): string {
+  return document.querySelector('canvas[role="img"]')?.getAttribute("aria-label") ?? "";
 }
 
-const page = source("../app/FractalExplorer.tsx");
-const help = source("../lib/helpEntries.ts");
-
-/** The body of a `const NAME = useCallback(...)` handler, braces and all. */
-function callbackBody(name: string): string {
-  const declaration = page.indexOf(`const ${name} = useCallback(`);
-  if (declaration === -1) throw new Error(`${name} is not in the page`);
-
-  const open = page.indexOf("{", declaration);
-  let depth = 0;
-
-  for (let index = open; index < page.length; index++) {
-    if (page[index] === "{") depth++;
-    if (page[index] === "}" && --depth === 0) {
-      return page.slice(open, index + 1);
-    }
-  }
-
-  throw new Error(`unbalanced braces in ${name}`);
+/** Render the page and let it settle on its opening view. */
+async function renderSettled(): Promise<void> {
+  renderPage();
+  await settlePage();
 }
 
-/** The text of the effect whose body contains `marker`, up to its deps. */
-function effectContaining(marker: string): string {
-  const at = page.indexOf(marker);
-  if (at === -1) throw new Error(`${marker} is not in the page`);
-
-  const start = page.lastIndexOf("useEffect(", at);
-  const end = page.indexOf("\n  }, [", at);
-  return page.slice(start, end === -1 ? undefined : end);
+/** Press a key at `target`; true when the page took the browser's default away. */
+function prevented(key: string, target: Element = document.body, init: KeyboardEventInit = {}): boolean {
+  return fireEvent.keyDown(target, { key, ...init }) === false;
 }
 
-describe("the page's keyboard listener", () => {
-  it("is on the window, so focus does not have to be on the picture", () => {
-    const effect = effectContaining(
-      'window.addEventListener("keydown", handlePageKeyDown)',
-    );
+describe("the page under test", () => {
+  it("renders on fake timers and settles on its opening view", async () => {
+    await renderSettled();
 
-    expect(effect).toContain(
-      'window.addEventListener("keydown", handlePageKeyDown)',
-    );
-    expect(effect).toContain(
-      'window.removeEventListener("keydown", handlePageKeyDown)',
-    );
-  });
-
-  it("is the only thing that moves the view from a key", () => {
-    // The canvas's own handler is gone: a key pressed with the picture focused
-    // would otherwise be seen by both and move the view twice.
-    expect(page).not.toContain("onKeyDown={handleCanvasKeyDown}");
-    expect(page).not.toContain("handleCanvasKeyDown");
-    expect(page.match(/keyNavigationBounds\(/g)).toHaveLength(1);
-  });
-
-  it("keeps the canvas's role, its label and its focus", () => {
-    expect(page).toContain('role="img"');
-    expect(page).toContain("aria-label={describeBounds(bounds, fractalLabel)}");
-    expect(page).toContain("tabIndex={0}");
+    expect(vi.isFakeTimers()).toBe(true);
+    expect(canvasLabel()).not.toBe("");
   });
 });
 
-describe("what the handler asks and does", () => {
-  const handler = callbackBody("handlePageKeyDown");
+describe("the browser's default for a key", () => {
+  it("is taken away from a key the page acts on", async () => {
+    await renderSettled();
 
-  it("decides through the rule, with the facts about the focused element", () => {
-    expect(handler).toContain("pageKeyAction({");
-    for (const fact of [
-      "key: event.key",
-      "ctrlKey: event.ctrlKey",
-      "metaKey: event.metaKey",
-      "altKey: event.altKey",
-      "targetTagName: target?.tagName ?? \"\"",
-      "targetIsContentEditable: target?.isContentEditable ?? false",
-      'targetInDialog: Boolean(target?.closest("dialog[open]"))',
-      "targetInMathCard: mathCardPanelRef.current?.contains(target) ?? false",
-      "tourPlaying: tourPlaying || keyEndedTourRef.current,",
-    ]) {
-      expect(handler, fact).toContain(fact);
+    for (const key of ["ArrowLeft", "+", "-", "R"]) {
+      expect(prevented(key), key).toBe(true);
+      await settlePage();
     }
   });
 
-  it("asks about the keypress, not about the page, for a tour", () => {
-    // The tour's own listener reads every key first, in the capture phase,
-    // and stops the tour as it goes: by the time this handler runs the tour is
-    // already over, so `tourPlaying` alone would let the key that stopped the
-    // tour move the picture as well. The ref is written by that listener
-    // before it stops anything.
-    const activity = effectContaining("const handleActivity =");
-    const writes = activity.indexOf(
-      "keyEndedTourRef.current = tourMode.state === \"playing\";",
-    );
-    const stops = activity.indexOf("if (tourMode.state === \"playing\") giveUpWalk();");
+  it("is kept for a key the page ignores", async () => {
+    await renderSettled();
 
-    expect(writes).toBeGreaterThan(-1);
-    expect(stops).toBeGreaterThan(writes);
-    // And it is written for every key, so a repeat cannot slip past it.
-    expect(activity).toContain('if (event.type === "keydown") {');
+    expect(prevented("a"), "a").toBe(false);
+    expect(prevented("Tab"), "Tab").toBe(false);
+    expect(prevented("ArrowRight", document.body, { ctrlKey: true }), "Ctrl+ArrowRight").toBe(false);
   });
 
-  it("does nothing at all when the rule declines", () => {
-    const decides = handler.indexOf("if (!action) return;");
+  it("is kept for an arrow key typed into a field", async () => {
+    await renderSettled();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await settlePage();
 
-    expect(decides).toBeGreaterThan(-1);
-    expect(decides).toBeLessThan(handler.indexOf("resetToDefault()"));
-    expect(decides).toBeLessThan(handler.indexOf("keyNavigationBounds("));
-  });
-
-  it("resets exactly as the Reset View button does", () => {
-    expect(handler).toContain('if (action === "reset")');
-    expect(handler).toContain("resetToDefault()");
-
-    // Reset View is `resetToDefault` and nothing else, so R and the button
-    // cannot drift.
-    expect(page).toContain("onClick={resetToDefault}");
-  });
-
-  it("pans and zooms with the canvas's own step and bounds maths", () => {
-    expect(handler).toContain("keyNavigationBounds(event.key, boundsRef.current)");
-    expect(handler).toContain("applyView(boundsToView(next))");
-    // The live bounds ref rather than the committed state, so a held key's
-    // repeats each step from the view the last one produced.
-    expect(handler).not.toContain("keyNavigationBounds(event.key, bounds)");
-  });
-
-  it("takes the default away only from a key it acts on", () => {
-    const preventions = handler.match(/event\.preventDefault\(\)/g) ?? [];
-
-    expect(preventions).toHaveLength(2);
-    // One after the reset branch is taken, one after the switch answered a
-    // view: a key the page leaves alone keeps its browser behaviour, so page
-    // scroll and the browser's own shortcuts are untouched.
-    expect(handler.indexOf("event.preventDefault()")).toBeGreaterThan(
-      handler.indexOf('if (action === "reset")'),
-    );
-    expect(handler.indexOf("if (!next) return;")).toBeGreaterThan(
-      handler.indexOf("keyNavigationBounds("),
-    );
-    expect(handler.lastIndexOf("event.preventDefault()")).toBeLessThan(
-      handler.indexOf("applyView(boundsToView(next))"),
-    );
-  });
-
-  it("is rebuilt when the things it decides with change", () => {
-    expect(handler.length).toBeGreaterThan(0);
-    expect(page).toContain("[applyView, resetToDefault, tourPlaying],");
+    expect(prevented("ArrowRight", screen.getByLabelText("Min Real"))).toBe(false);
   });
 });
 
-describe("the keys, in the help", () => {
-  it("names the pan, zoom and reset keys", () => {
-    // From the Keyboard heading to the next section's, so a row that moved
-    // into another group is not counted as this section's.
-    const keyboard = help.slice(help.indexOf('title: "Keyboard"'));
-    const section = keyboard.slice(0, keyboard.indexOf('title: "', 1));
+describe("a key that stops a tour", () => {
+  it("stops it without also moving the view", async () => {
+    await renderSettled();
+    fireEvent.click(screen.getByRole("button", { name: "Tour" }));
+    await settlePage();
+    // A playing tour hides the top bar, so the Tour button is gone.
+    expect(screen.queryByRole("button", { name: "Tour" })).toBeNull();
+    const reached = canvasLabel();
 
-    expect(section).toContain("ArrowLeft / ArrowRight / ArrowUp / ArrowDown");
-    expect(section).toContain("+ / -");
-    expect(section).toContain("R");
-    // When they apply: anywhere on the page, without focusing the image first.
-    expect(section).toContain("anywhere on the page");
-    // The old "focus the image first" row must be gone: the keys no longer
-    // need the canvas focused.
-    expect(help).not.toContain("Focus the image, so the keys below reach it");
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await settlePage();
+
+    expect(screen.queryByRole("button", { name: "Tour" })).not.toBeNull();
+    expect(canvasLabel()).toBe(reached);
+  });
+
+  it("lets the next key move the view once the tour has stopped", async () => {
+    await renderSettled();
+    fireEvent.click(screen.getByRole("button", { name: "Tour" }));
+    await settlePage();
+    const reached = canvasLabel();
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await settlePage();
+    expect(canvasLabel()).toBe(reached);
+
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await settlePage();
+
+    expect(canvasLabel()).not.toBe(reached);
   });
 });
 
-describe("what this test reads", () => {
-  it("is the app, not an empty directory", () => {
-    expect(page.length).toBeGreaterThan(1000);
-    expect(help.length).toBeGreaterThan(1000);
+describe("the Help's Keyboard section", () => {
+  const keyboard = HELP_SECTIONS.find((section) => section.title === "Keyboard");
+
+  it("names the arrow, zoom and reset keys", () => {
+    expect(keyboard).toBeDefined();
+    const keys = keyboard?.entries.map((entry) => entry.keys) ?? [];
+
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "ArrowLeft / ArrowRight / ArrowUp / ArrowDown",
+        "+ / -",
+        "R",
+      ]),
+    );
+  });
+
+  it("says each of those keys works anywhere on the page", () => {
+    expect(keyboard).toBeDefined();
+
+    for (const entry of keyboard?.entries ?? []) {
+      expect(entry.action, entry.keys).toContain("anywhere on the page");
+    }
   });
 });
