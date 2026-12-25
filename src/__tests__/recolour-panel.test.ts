@@ -1,136 +1,133 @@
+// @vitest-environment happy-dom
 /**
- * Recolouring without recounting: the parts of it that live in the page
- *
- * That a repaint from kept counts is the picture a full render draws is
- * `FractalRenderer`'s own test's business, and that the two steps of the
- * pipeline compose to what one pass drew is `renderRgba`'s. What is decided
- * here — in `FractalExplorer.tsx` and nowhere else — is when the page may ask
- * for one at all: a full-quality draw of a view whose link is the one the
- * canvas is already showing, once the colours have been taken out of both, with
- * the full render still there as the answer when the renderer has kept
- * nothing.
- *
- * The suite runs in Node with no DOM to render into, so this reads the page
- * source, the way the other panel tests here do.
+ * The repaint path as the page behaves: a change of colour scheme on a drawn
+ * view is painted from the counts the renderer kept, and a change of view or
+ * of the iteration count is a full render. It renders the page through
+ * `renderPage` and reads no source file; the renderer's own recolouring is
+ * tested with the renderer.
  */
-import { readFileSync } from "node:fs";
-import { relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { FractalRenderer } from "../lib/fractalRenderer";
+import { DEFAULT_VIEW_LINK_UPDATES } from "../lib/viewLinkState";
+import { renderPage, settlePage } from "./support/renderPage";
 
-const SRC_DIRECTORY = fileURLToPath(new URL("..", import.meta.url));
-const PAGE_PATH = fileURLToPath(
-  new URL("../app/FractalExplorer.tsx", import.meta.url),
-);
-const page = readFileSync(PAGE_PATH, "utf8");
+type Render = Parameters<FractalRenderer["renderFractal"]>;
 
-/** The body of a `const NAME = ...` function in a source, braces and all. */
-function functionBody(source: string, name: string): string {
-  const declaration = source.indexOf(`const ${name} = `);
-  if (declaration === -1) throw new Error(`${name} is not in the page`);
+beforeEach(() => vi.useFakeTimers());
 
-  const open = source.indexOf("{", declaration);
-  let depth = 0;
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-  for (let index = open; index < source.length; index++) {
-    if (source[index] === "{") depth++;
-    if (source[index] === "}" && --depth === 0) {
-      return source.slice(open, index + 1);
-    }
-  }
-
-  throw new Error(`unbalanced braces in ${name}`);
+/**
+ * The renders that drew the picture itself. The Nearby tiles and the Math plot
+ * draw smaller pictures through the same method, so a count of every call would
+ * count them too.
+ */
+function pictureRenders(calls: Render[]): Render[] {
+  return calls.filter(
+    ([config]) =>
+      config.width === DEFAULT_VIEW_LINK_UPDATES.canvasWidth &&
+      config.height === DEFAULT_VIEW_LINK_UPDATES.canvasHeight,
+  );
 }
 
-describe("the recolour path in the draw", () => {
-  const draw = functionBody(page, "drawCanvas");
+/**
+ * Render the page settled on its opening view and open Settings. The render and
+ * recolour spies count from zero, so a test sees only what its own action
+ * starts. `answer` is what the renderer says to a repaint request.
+ */
+async function drawnPage(answer: boolean) {
+  renderPage();
+  await settlePage();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
-  it("reads the page it is checking", () => {
-    expect(relative(SRC_DIRECTORY, PAGE_PATH)).toBe("app/FractalExplorer.tsx");
-    expect(draw.length).toBeGreaterThan(1000);
+  const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
+  const recolour = vi
+    .spyOn(FractalRenderer.prototype, "recolour")
+    .mockReturnValue(answer);
+  renderFractal.mockClear();
+  recolour.mockClear();
+
+  return { renderFractal, recolour };
+}
+
+function choose(label: string, value: string): void {
+  fireEvent.change(screen.getByRole("combobox", { name: label }), {
+    target: { value },
+  });
+}
+
+describe("a colour change on a drawn view", () => {
+  it("repaints from the kept counts and starts no full render", async () => {
+    const { renderFractal, recolour } = await drawnPage(true);
+
+    choose("Color Scheme", "fire");
+    await settlePage();
+
+    expect(recolour).toHaveBeenCalledTimes(1);
+    expect(recolour.mock.calls[0][0]).toBe("fire");
+    expect(pictureRenders(renderFractal.mock.calls)).toHaveLength(0);
   });
 
-  it("is only for a full draw, after a preview's own path has returned", () => {
-    const preview = draw.indexOf('quality === "preview"');
-    const guard = draw.indexOf("linkWithoutColour(showing)");
+  it("names the new scheme in the address bar", async () => {
+    await drawnPage(true);
 
-    expect(preview).toBeGreaterThan(-1);
-    // A gesture's step is a cheap low-resolution pass over a view that is
-    // moving; there is nothing kept to repaint from at all.
-    expect(guard).toBeGreaterThan(preview);
+    choose("Color Scheme", "fire");
+    await settlePage();
+
+    expect(window.location.hash).toMatch(/[#&]s=fire(&|$)/);
   });
 
-  it("asks for a repaint only when nothing but the colours have moved", () => {
-    // The canvas must be showing something, and the two links must agree once
-    // each has had its colours taken out — the scheme, its reversal and its
-    // shift — while fractal, variant, centre, zoom, iteration cap and canvas
-    // size are all in the link, so agreeing on the rest is agreeing on every
-    // input the counts depend on.
-    expect(draw).toContain('showing !== ""');
-    expect(draw).toContain(
-      "linkWithoutColour(showing) === linkWithoutColour(link)",
-    );
-    // The rule lives in the codec, so the page and a link agree on what a
-    // colour-free view is.
-    expect(page).toContain("linkWithoutColour } from");
+  it("draws a full render when the renderer answers false", async () => {
+    const { renderFractal, recolour } = await drawnPage(false);
+
+    choose("Color Scheme", "fire");
+    await settlePage();
+
+    const drawn = pictureRenders(renderFractal.mock.calls);
+
+    expect(recolour).toHaveBeenCalledTimes(1);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0][0].colorScheme).toBe("fire");
+    expect(window.location.hash).toMatch(/[#&]s=fire(&|$)/);
+  });
+});
+
+describe("a change that moves the picture", () => {
+  it("renders in full, and does not repaint, when the view changes", async () => {
+    const { renderFractal, recolour } = await drawnPage(true);
+    const before = window.location.hash;
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom In" }));
+    await settlePage();
+
+    expect(window.location.hash).not.toBe(before);
+    expect(pictureRenders(renderFractal.mock.calls)).toHaveLength(1);
+    expect(recolour).not.toHaveBeenCalled();
   });
 
-  it("renders in full when the renderer has kept nothing", () => {
-    const guard = draw.indexOf("linkWithoutColour(showing)");
-    const render = draw.indexOf("renderFractal(");
+  it("renders in full, and does not repaint, when the iteration count changes", async () => {
+    const { renderFractal, recolour } = await drawnPage(true);
 
-    // The repaint is the condition of the same `if`, so a false answer falls
-    // through to the render below rather than leaving the canvas alone: a
-    // renderer that has not finished a render, was rebuilt for a new canvas or
-    // fractal, or had its run cancelled is drawn exactly as it always was.
-    expect(draw).toMatch(
-      /renderer\.recolour\(\s*colorScheme,\s*effectiveMaxIterations,\s*colorOptions,\s*trap \?\? undefined,\s*\)/,
-    );
-    expect(render).toBeGreaterThan(guard);
-    expect(guard).toBeLessThan(draw.indexOf("renderer.recolour("));
-  });
+    // Auto iterations holds the count, so the slider only moves once it is off.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Auto iterations" }));
+    await settlePage();
+    renderFractal.mockClear();
+    recolour.mockClear();
 
-  it("counts no orbits and reports no progress of its own", () => {
-    const branch = draw.slice(
-      draw.indexOf("if ("),
-      draw.indexOf("renderer.recolour("),
-    );
+    fireEvent.change(screen.getByLabelText("Maximum Iterations"), {
+      target: { value: "200" },
+    });
+    await settlePage();
 
-    // A repaint is synchronous and is over before anything could watch it, so
-    // it touches neither the progress bar nor the walk's clock.
-    expect(branch).not.toContain("onProgress");
-    expect(branch).not.toContain("notifyRender");
-  });
+    const drawn = pictureRenders(renderFractal.mock.calls);
 
-  it("names the view it repainted, as a render does", () => {
-    const repainted = draw.slice(
-      draw.indexOf("renderer.recolour("),
-      draw.indexOf("renderer.recolour(") + 700,
-    );
-
-    // The canvas is showing this view in the new colours, so it is the drawn
-    // view the address bar may name.
-    expect(repainted).toContain("setRenderedLink(link)");
-  });
-
-  it("reads the shown view through a ref, so the draw does not depend on it", () => {
-    // As a value in `drawCanvas`'s dependencies the draw effect would run again
-    // every time a render settled, redrawing what it had just drawn.
-    expect(page).toContain("const renderedLinkRef = useRef(renderedLink);");
-    expect(draw).toContain("renderedLinkRef.current");
-    expect(page).toContain(
-      "[bounds, effectiveMaxIterations, colorScheme, colorOptions, trap, wander]",
-    );
-  });
-
-  it("writes its record of the shown view wherever it writes the state", () => {
-    const writes = draw.match(/renderedLinkRef\.current = link/g) ?? [];
-    const sets = draw.match(/setRenderedLink\(link\)/g) ?? [];
-
-    // One for the repaint, one for the render that finished: a record written
-    // in fewer places than the state is a record that drifts.
-    expect(writes).toHaveLength(2);
-    expect(sets).toHaveLength(2);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0][0].maxIterations).toBe(200);
+    expect(recolour).not.toHaveBeenCalled();
   });
 });
