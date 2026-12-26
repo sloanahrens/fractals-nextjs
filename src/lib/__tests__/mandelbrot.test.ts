@@ -11,7 +11,6 @@ import {
   boundsToView,
   calculateZoomBounds,
   clampZoom,
-  complexToPixel,
   getDefaultBounds,
   isInMainBulbs,
   mandelbrotIterations,
@@ -19,6 +18,7 @@ import {
   pixelToComplex,
   smoothMandelbrotIterations,
 } from "../mandelbrot";
+import * as mandelbrot from "../mandelbrot";
 
 const BOUNDS = getDefaultBounds();
 
@@ -221,18 +221,9 @@ describe("pixelToComplex", () => {
   });
 });
 
-describe("complexToPixel", () => {
-  it("is the inverse of pixelToComplex", () => {
-    for (const [x, y] of [
-      [0, 0],
-      [137, 42],
-      [799, 599],
-    ]) {
-      const complex = pixelToComplex(x, y, 800, 600, BOUNDS);
-      const pixel = complexToPixel(complex, 800, 600, BOUNDS);
-      expect(pixel.x).toBeCloseTo(x, 9);
-      expect(pixel.y).toBeCloseTo(y, 9);
-    }
+describe("mandelbrot exports", () => {
+  it("no longer exports complexToPixel", () => {
+    expect("complexToPixel" in mandelbrot).toBe(false);
   });
 });
 

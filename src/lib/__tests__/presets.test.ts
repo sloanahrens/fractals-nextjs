@@ -15,7 +15,6 @@ import {
   calculateZoomLevel,
   deleteCustomPreset,
   formatZoom,
-  getAllPresets,
   getCustomPresets,
   getCustomPresetsSnapshot,
   getPresetById,
@@ -31,6 +30,7 @@ import {
   subscribeToCustomPresets,
   type FractalPreset,
 } from "../presets";
+import * as presets from "../presets";
 import { FRACTAL_TYPES, resolveFractalKind } from "../fractalTypes";
 import { JULIA_CONSTANTS } from "../julia";
 
@@ -1127,15 +1127,6 @@ describe("custom presets", () => {
     expect(getCustomPresets().map((preset) => preset.id)).toEqual(["custom-2"]);
   });
 
-  it("lists the built-ins first, then the saved presets", () => {
-    saveCustomPreset(CUSTOM_PRESET);
-
-    const all = getAllPresets();
-    expect(all).toHaveLength(BUILTIN_PRESETS.length + 1);
-    expect(all.slice(0, BUILTIN_PRESETS.length)).toEqual(BUILTIN_PRESETS);
-    expect(all[all.length - 1]).toEqual(CUSTOM_PRESET);
-  });
-
   it("falls back to an empty list when stored data is not valid JSON", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     localStorage.setItem(STORAGE_KEY, "{not json");
@@ -1230,5 +1221,11 @@ describe("custom preset store", () => {
 
     expect(getCustomPresets()).toEqual([]);
     expect(getCustomPresetsSnapshot()).toEqual([]);
+  });
+});
+
+describe("presets exports", () => {
+  it("no longer exports getAllPresets", () => {
+    expect("getAllPresets" in presets).toBe(false);
   });
 });
