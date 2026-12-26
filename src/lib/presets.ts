@@ -1061,7 +1061,3 @@ export function deleteCustomPreset(id: string): void {
   const customPresets = getCustomPresets().filter((p) => p.id !== id);
   writeCustomPresets(customPresets);
 }
-
-export function getAllPresets(): FractalPreset[] {
-  return [...BUILTIN_PRESETS, ...getCustomPresets()];
-}

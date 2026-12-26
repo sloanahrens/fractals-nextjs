@@ -293,31 +293,6 @@ export function pixelToComplex(
   return { real, imaginary };
 }
 
-/**
- * Convert complex plane coordinates to pixel coordinates
- * @param complex - Complex number
- * @param width - Canvas width in pixels
- * @param height - Canvas height in pixels
- * @param bounds - Fractal bounds in complex plane
- * @returns Pixel coordinates
- */
-export function complexToPixel(
-  complex: ComplexNumber,
-  width: number,
-  height: number,
-  bounds: FractalBounds,
-): { x: number; y: number } {
-  const x =
-    ((complex.real - bounds.minReal) / (bounds.maxReal - bounds.minReal)) *
-    width;
-  const y =
-    ((complex.imaginary - bounds.minImaginary) /
-      (bounds.maxImaginary - bounds.minImaginary)) *
-    height;
-
-  return { x, y };
-}
-
 // Size of the un-zoomed Mandelbrot view in the complex plane: 4 x 3, the
 // whole set and the 4:3 shape of a canvas. This is zoom 1, and every other
 // zoom in the app is a division of it, so there is one answer to what a set of
