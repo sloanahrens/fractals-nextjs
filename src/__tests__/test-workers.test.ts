@@ -1,5 +1,6 @@
 /**
- * The unit run's worker pool: no more workers than the ci-aux runner's cores
+ * The unit run's worker pool: 2 workers per run, on the ci-aux runner's
+ * 4 cores shared by two jobs
  */
 import { describe, expect, it } from "vitest";
 
@@ -11,9 +12,9 @@ async function loadConfig(): Promise<{ test?: { maxWorkers?: number } }> {
 }
 
 describe("the unit test worker pool", () => {
-  it("caps workers at the ci-aux runner's 4 cores", async () => {
+  it("caps each run at 2 workers on the 4-core runner shared by two jobs", async () => {
     const config = await loadConfig();
 
-    expect(config.test?.maxWorkers).toBe(4);
+    expect(config.test?.maxWorkers).toBe(2);
   });
 });
