@@ -5,7 +5,7 @@
  * It renders the page through `renderPage` and reads no source file; the
  * controller's own rules are tested in `src/lib/__tests__/historyController.test.ts`.
  */
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage, settlePage } from "./support/renderPage";
@@ -29,11 +29,11 @@ async function actOnPage() {
 }
 
 function button(name: string): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
+  return screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
 }
 
 function choose(label: string, value: string): void {
-  fireEvent.change(screen.getByRole("combobox", { name: label }), {
+  fireEvent.change(screen.getByLabelText(label, { selector: "select" }), {
     target: { value },
   });
 }
@@ -114,7 +114,7 @@ describe("actions that add no history entry", () => {
     enterCoordinates(["2", "1", "-1.5", "1.5"]);
     fireEvent.click(button("Apply Coordinates"));
     await settlePage();
-    expect(screen.getByRole("alert").textContent).toContain(
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "Min Real must be less than Max Real.",
     );
     expect(push).not.toHaveBeenCalled();
@@ -181,7 +181,11 @@ describe("fragments and the journey's buttons", () => {
     const jumpedHash = window.location.hash;
     const jumpedLabel = canvasLabel();
     expect(jumpedLabel).not.toBe(openingLabel);
-    fireEvent.click(button("Close"));
+    fireEvent.click(
+      within(screen.getByLabelText("Settings")).getByText("Close", {
+        selector: "button",
+      }),
+    );
     expect(button("Back").disabled).toBe(false);
     expect(button("Forward").disabled).toBe(true);
 
