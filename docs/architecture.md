@@ -159,9 +159,12 @@ runs `make gate`. [post-land.yml](../.forgejo/workflows/post-land.yml) runs the 
 [staging.yml](../.forgejo/workflows/staging.yml) follows `main`: it builds the commit main is
 at, rolls staging onto that digest, and runs the integration tier against the service; a run
 main has already moved past is skipped rather than reported as success.
-[deploy.yml](../.forgejo/workflows/deploy.yml) runs at a protected `v*` tag only the operator
-pushes: it builds and pushes the image, rolls staging, then promotes the same digest to
-production and checks it. [teardown.yml](../.forgejo/workflows/teardown.yml) runs at a protected
+[deploy.yml](../.forgejo/workflows/deploy.yml) runs at a protected `v*` tag the release bot
+pushes on a commit whose staging run passed: it builds and pushes the image, rolls staging, then
+promotes the same digest to production and checks it.
+[images.yml](../.forgejo/workflows/images.yml) runs at the same `v*` tag and builds the app image
+from `Dockerfile`, pushing it to the Forgejo registry as `bot-registry/fractals-nextjs/app:<tag>`;
+it does not deploy anything. [teardown.yml](../.forgejo/workflows/teardown.yml) runs at a protected
 `teardown-v*` tag and destroys the app's stacks. [up.yml](../.forgejo/workflows/up.yml) runs at
 a protected `up-v<version>` tag and redeploys an image a release already built.
 [health.yml](../.forgejo/workflows/health.yml) is the hourly read-only check that both
