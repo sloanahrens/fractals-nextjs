@@ -60,34 +60,6 @@ async function openWithPalette(): Promise<void> {
 }
 
 describe("the palette settings on the surfaces that draw with them", () => {
-  it("draws a PNG export with Reverse and Shift on screen", async () => {
-    await openWithPalette();
-    fireEvent.click(screen.getByText("Settings", { selector: "button" }));
-    await settlePage();
-
-    // Screen size saves the canvas on screen as it is and draws nothing, so
-    // the export is a larger multiple, which draws a canvas of its own. The
-    // change settles before the spy starts, so the spy sees the click's renders.
-    fireEvent.change(screen.getByLabelText("Export size"), {
-      target: { value: "4" },
-    });
-    await settlePage();
-    const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
-
-    fireEvent.click(screen.getByText("Download PNG", { selector: "button" }));
-    await settlePage();
-
-    // The page draws its picture and thumbnails too, so the export is the one
-    // render at 4x, and it is given the palette the canvas was drawn in.
-    const exports = renderFractal.mock.calls.filter(
-      ([config]) => config.width === 3200,
-    );
-    expect(exports).toHaveLength(1);
-    const [config] = exports[0] ?? [];
-    expect(config).toMatchObject({ width: 3200, height: 2400 });
-    expect(config?.colorOptions).toEqual(PALETTE);
-  });
-
   it("gives the Nearby strip the palette its tiles are drawn in", async () => {
     await openWithPalette();
 
@@ -137,5 +109,35 @@ describe("the palette settings on the surfaces that draw with them", () => {
         .querySelector("[data-probe-colour]")
         ?.getAttribute("data-probe-colour"),
     ).toBe(colourCss(probe.colour));
+  });
+
+  it("draws a PNG export with Reverse and Shift on screen", async () => {
+    await openWithPalette();
+    fireEvent.click(screen.getByText("Settings", { selector: "button" }));
+    await settlePage();
+    const drawer = screen.getByLabelText("Settings");
+
+    // Screen size saves the canvas on screen as it is and draws nothing, so
+    // the export is a larger multiple, which draws a canvas of its own. The
+    // width === 3200 filter picks out the export among the page's renders.
+    fireEvent.change(within(drawer).getByLabelText("Export size"), {
+      target: { value: "4" },
+    });
+    const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
+
+    fireEvent.click(
+      within(drawer).getByText("Download PNG", { selector: "button" }),
+    );
+    await settlePage();
+
+    // The page draws its picture and thumbnails too, so the export is the one
+    // render at 4x, and it is given the palette the canvas was drawn in.
+    const exports = renderFractal.mock.calls.filter(
+      ([config]) => config.width === 3200,
+    );
+    expect(exports).toHaveLength(1);
+    const [config] = exports[0] ?? [];
+    expect(config).toMatchObject({ width: 3200, height: 2400 });
+    expect(config?.colorOptions).toEqual(PALETTE);
   });
 });
