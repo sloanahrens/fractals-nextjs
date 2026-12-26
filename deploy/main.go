@@ -49,8 +49,8 @@ func program(ctx *pulumi.Context) error {
 // envVars is the plain configuration the container is started with. The stack
 // config carries one optional value here, deployedAt: the time the release
 // flow applied the image it is deploying, which it writes into the stack's
-// config before the apply when the image changes (set_deployed_at_config in
-// the devops repo's release program). The running app reads it back as
+// config before the apply when the image changes (the release program in the
+// devops repo). The running app reads it back as
 // DEPLOYED_AT and shows it as the time this revision went live
 // (src/lib/version.ts).
 //
@@ -80,10 +80,9 @@ func envVars(c *config.Config) (map[string]string, error) {
 
 // checkDeployedAt refuses anything that is not the timestamp the release flow
 // writes: RFC 3339 in UTC, with the Z designator — 2026-10-09T00:14:07Z. The
-// release side checks the same shape before it writes the value (is_rfc3339_utc,
-// same file as set_deployed_at_config); this is the check at the reading end,
-// because a stack's config can also be set by hand, and a hand-set value is one
-// no release stands behind.
+// release program, which lives in the devops repo, writes this shape; this is
+// the check at the reading end, because a stack's config can also be set by
+// hand, and a hand-set value is one no release stands behind.
 func checkDeployedAt(value string) error {
 	if !strings.HasSuffix(value, "Z") {
 		return fmt.Errorf("deployedAt %q is not UTC: a deploy time is an RFC 3339 timestamp in UTC, like 2026-10-09T00:14:07Z", value)

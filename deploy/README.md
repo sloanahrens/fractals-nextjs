@@ -34,13 +34,15 @@ it, both tested in `main_test.go`:
   never recorded a deploy — it has not been released, or the release found the
   digest unchanged and recorded nothing — and the app then says nothing about
   a deploy time rather than showing an empty one. That second case is why an
-  unchanged digest can leave the app with no `DEPLOYED_AT`: `apply_digest` in
-  the release program's `apply_digest` applies nothing when the stack already runs the
-  digest the release was given, so no revision is created and the deploy time
-  the live revision carries stays on the app.
+  unchanged digest can leave the app with no `DEPLOYED_AT`: the release
+  program's `ApplyDigest` (in the devops repository, not in this tree)
+  applies nothing when the stack already runs the digest the release was
+  given, so no revision is created and the deploy time the live revision
+  carries stays on the app. When the digest does change, it writes
+  `deployedAt` as UTC RFC 3339 to the second before applying.
 - **A present value has to be an RFC 3339 timestamp in UTC**, such as
-  `2026-10-09T00:14:07Z`, which is what `lib.sh`'s `set_deployed_at_config`
-  writes and checks before writing. Anything else fails the deploy with a
+  `2026-10-09T00:14:07Z`, which is the shape the release program writes
+  before applying a changed digest. Anything else fails the deploy with a
   message naming `deployedAt`, before the provider is asked to create
   anything: a config set by hand is a value no release stands behind, and a
   page claiming a deploy that did not happen is worse than one claiming
@@ -89,7 +91,7 @@ pin only moves the library the app compiles against.
 
 ## The workflows
 
-`.forgejo/workflows/` holds seven, and `docs/architecture.md` says what each
+`.forgejo/workflows/` holds eight, and `docs/architecture.md` says what each
 does. `deploy.yml` (a protected `v*` tag), `teardown.yml` (`teardown-v*`) and
 `up.yml` (`up-v<version>`) drive this program through `release` from the
 runner image; `staging.yml` does the same for every landing on `main`. They
