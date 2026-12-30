@@ -6,7 +6,7 @@
  *
  * What pressing Share does (the sheet's title and link, the fallbacks) was
  * asserted here by the source-reading version of this file; those assertions
- * are `share-sheet-page.test.ts`'s now and were dropped on bead fr-zdx1.
+ * are `share-sheet-page.test.ts`'s now.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -11,8 +11,7 @@
  * The source-reading assertions this replaces had no user-visible behavior
  * (JSX order and prop wiring, exact component source spelling, statement order
  * inside the shortcut effect, and the listener's own cleanup), so they were
- * dropped and named on bead fr-wzny; every remaining claim is checked against
- * what renders.
+ * dropped; every remaining claim is checked against what renders.
  */
 import { createElement } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";

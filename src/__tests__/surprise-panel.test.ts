@@ -7,8 +7,7 @@
  * The page is rendered through `renderPage` on fake timers and no source file
  * is read. The source-reading assertions this replaces had no user-visible
  * behaviour (the TopBar and drawer markup, the prop wiring, the handler body
- * and the view object's field list), so they were dropped and named on bead
- * fr-3y53.
+ * and the view object's field list), so they were dropped.
  */
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -10,8 +10,7 @@
  *
  * The source-reading assertions this replaces had no user-visible behavior
  * (they spelled out JSX tags, grid classes and component names), so they were
- * dropped and named on bead fr-hcru; each remaining claim is checked against
- * what renders.
+ * dropped; each remaining claim is checked against what renders.
  */
 import { createElement } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";

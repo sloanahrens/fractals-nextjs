@@ -258,7 +258,7 @@ describe("what the detector says of real pictures", () => {
   // 0.05). This file drew those same pictures through
   // `createCanvasThumbnailRender` and checked the same pictures with
   // `isBlankImage`, so its copy proved that guard twice; the place guard is
-  // kept in places.test.ts (fr-etlv), so every place is still drawn and
+  // kept in places.test.ts, so every place is still drawn and
   // checked. What stays here is the detector's own real pictures: two blank
   // views, Newton's whole set and one basin, and every fractal's opening frame
   // in every scheme.

@@ -85,17 +85,17 @@ const GOLDEN: Record<string, string> = {
   phoenix: "ba1539dc",
   nova: "815504b9",
   // The Sine set came after the trap engine, so its value is not from 2866a45:
-  // it was taken from the tree that added the set (fr-tkax), once the opening
+  // it was taken from the tree that added the set, once the opening
   // view had been drawn and looked at (a central disc, a chain of beads and the
   // filigree between), and it pins that picture from then on.
   sine: "c789dd4b",
   // The Cosine set, likewise not from 2866a45: its value is from the tree that
-  // registered it (fr-tce2), once the opening view had been drawn and looked at
+  // registered it, once the opening view had been drawn and looked at
   // (two large discs meeting at the origin, smaller discs along the axis), and
   // it pins that picture from then on.
   cosine: "3be46901",
   // The Sine of z squared set, likewise not from 2866a45: its value is from the
-  // tree that registered it (fr-38va), once the opening view had been drawn and
+  // tree that registered it, once the opening view had been drawn and
   // looked at (a black diamond with satellites strung along the two axes), and
   // it pins that picture from then on.
   "sin-z-squared": "5cfdd090",

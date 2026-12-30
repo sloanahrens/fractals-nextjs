@@ -54,7 +54,7 @@ const (
 // written here. The project is the one value in it that this repository names
 // in several places, so the files the program itself reads are where the test
 // reads it from: a rename is an edit to them, and to what they cannot reach
-// (fr-hz5). loadStackFixture fills these in before any test runs.
+// loadStackFixture fills these in before any test runs.
 var (
 	// project is the GCP project the deployment creates its service in, the
 	// one the reviewed manifest bootstraps (devops manifests/fractals.yaml).

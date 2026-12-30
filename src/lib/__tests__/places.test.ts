@@ -724,7 +724,7 @@ describe("PLACES", () => {
     },
   );
 
-  // The places fr-0fed added, named rather than taken as "every Cosine place":
+  // The deeper Cosine places, named rather than taken as "every Cosine place":
   // a place dropped or renamed fails the lookup instead of quietly leaving the
   // sweep with fewer to check.
   describe("the deeper Cosine places", () => {
@@ -786,9 +786,9 @@ describe("PLACES", () => {
     });
   });
 
-  // The places fr-rln5 added, named rather than taken as "every Sine of z
-  // squared place": a place dropped or renamed fails the lookup instead of
-  // quietly leaving the sweep with fewer to check.
+  // The deeper Sine of z squared places, named rather than taken as "every
+  // Sine of z squared place": a place dropped or renamed fails the lookup
+  // instead of quietly leaving the sweep with fewer to check.
   describe("the deeper Sine of z squared places", () => {
     const found = [
       "sin-z-squared-right",
@@ -853,7 +853,7 @@ describe("PLACES", () => {
     });
   });
 
-  // The places fr-yu7t added, named rather than taken as "every Sin z+z
+  // The deeper Sin z+z places, named rather than taken as "every Sin z+z
   // place": a place dropped or renamed fails the lookup instead of quietly
   // leaving the sweep with fewer to check.
   describe("the deeper Sin z+z places", () => {

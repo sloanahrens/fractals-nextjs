@@ -22,7 +22,7 @@ export const SINE_Z_ESCAPE_HEIGHT = 20;
  * f(z + 2 pi) = f(z) + 2 pi, so every other critical point's orbit is the
  * negative of this one, or this one shifted along the real axis by a multiple
  * of 2 pi. The escape test reads |Im z| only, so every branch gives the same
- * picture (measured at the opening frame and at one deep view on fr-p5cv, where
+ * picture (measured at the opening frame and at one deep view, where
  * the pixel counts differed by 0.01 to 0.08 percent: floating-point noise in a
  * chaotic map). The start is the principal branch, the complex arccos whose
  * real part lies in [0, pi].
