@@ -2,7 +2,7 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type FlightSettings, type UseFlightOptions, useFlight } from "../components/ui/useFlight";
+import { type FlightHandle, type FlightSettings, type UseFlightOptions, useFlight } from "../components/ui/useFlight";
 import { cameraAt } from "../lib/flightCamera";
 import { createFlightClient } from "../lib/flightClient";
 import type { Frame, FrameRequest } from "../lib/flightFrame";
@@ -52,13 +52,16 @@ function fakeCanvas() {
     globalAlpha: 1,
     drawImage: (source: unknown, ...args: number[]) => void draws.push({ source, args, alpha: context.globalAlpha }),
   };
-  return { ref: { current: { width: WIDTH, height: HEIGHT, getContext: () => context } as unknown as HTMLCanvasElement }, draws };
+  return { ref: canvasRef(context), draws };
 }
 
-// Lets the flight's promise callbacks run before the test reads its state.
-const settle = async () => {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-};
+// A canvas ref whose 2d context is `context` (null for none), and whose width is `width`.
+function canvasRef(context: unknown, width = WIDTH) {
+  return { current: { width, height: HEIGHT, getContext: () => context } as unknown as HTMLCanvasElement };
+}
+
+// One macrotask turn: the flight chains only promises, so every queued callback runs before it returns.
+const settle = () => new Promise<void>((done) => setTimeout(done, 0));
 
 function mount(overrides: Partial<UseFlightOptions> = {}, refuse?: (request: FrameRequest) => boolean) {
   const clock = fakeClock();
@@ -92,9 +95,18 @@ async function flyOneMove(mounted: ReturnType<typeof mount>) {
   await settle();
 }
 
+// Starts a flight and draws its first frame: where a frame that cannot be drawn fails.
+async function startAndDrawFirstFrame(mounted: { result: { current: FlightHandle }; clock: ReturnType<typeof fakeClock> }) {
+  await mounted.result.current.start(SETTINGS);
+  await settle();
+  mounted.clock.frame(0);
+  await settle();
+}
+
 describe("useFlight", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -102,7 +114,9 @@ describe("useFlight", () => {
     const { result, clock, client, draws } = mount();
     await result.current.start(SETTINGS);
     await settle();
-    expect(client.requests.map((request) => request.view)).toEqual([VIEW, client.requests[1].view]);
+    expect(client.requests).toHaveLength(2);
+    expect(client.requests[0].view).toEqual(VIEW);
+    expect(client.requests[1].view).not.toEqual(VIEW);
     expect(draws).toEqual([]);
 
     clock.frame(0);
@@ -172,7 +186,18 @@ describe("useFlight", () => {
     expect(mounted.onDone).not.toHaveBeenCalled();
   });
 
-  it("with no Worker in the browser, start calls onError once", async () => {
+  it("a rejected start frame calls onError once and ends the client", async () => {
+    const mounted = mount({}, (request) => request.view === VIEW);
+
+    await mounted.result.current.start(SETTINGS);
+    await settle();
+
+    expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect(mounted.client.stopped).toBe(true);
+    expect(mounted.clock.pending()).toBe(0);
+  });
+
+  it("with no Worker in the browser, start calls onError once with the cause", async () => {
     vi.stubGlobal("Worker", undefined);
     // The production client, so the missing Worker is the one a browser would hit.
     const mounted = mount({ createClient: () => createFlightClient() });
@@ -181,6 +206,7 @@ describe("useFlight", () => {
     await settle();
 
     expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect((mounted.onError.mock.calls[0][0] as Error).message).toContain("Worker");
   });
 
   it("start with no canvas calls onError and renders nothing", async () => {
@@ -190,5 +216,96 @@ describe("useFlight", () => {
 
     expect(mounted.onError).toHaveBeenCalledTimes(1);
     expect(mounted.client.requests).toHaveLength(0);
+  });
+
+  it("a canvas with no 2d context calls onError once and ends the flight", async () => {
+    const mounted = mount({ canvas: canvasRef(null) });
+
+    await startAndDrawFirstFrame(mounted);
+
+    expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect((mounted.onError.mock.calls[0][0] as Error).message).toBe("the flight canvas has no 2d context");
+    expect(mounted.client.stopped).toBe(true);
+    expect(mounted.clock.pending()).toBe(0);
+  });
+
+  it("a drawImage that throws calls onError once with that error and ends the flight", async () => {
+    const thrown = new Error("drawImage refused");
+    const mounted = mount({ canvas: canvasRef({ globalAlpha: 1, drawImage: () => { throw thrown; } }) });
+
+    await startAndDrawFirstFrame(mounted);
+
+    expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect(mounted.onError.mock.calls[0][0]).toBe(thrown);
+    expect(mounted.client.stopped).toBe(true);
+    expect(mounted.clock.pending()).toBe(0);
+  });
+
+  it("a frameSource that throws calls onError once with that error and ends the flight", async () => {
+    const thrown = new Error("no picture for the frame");
+    const mounted = mount({ frameSource: () => { throw thrown; } });
+
+    await startAndDrawFirstFrame(mounted);
+
+    expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect(mounted.onError.mock.calls[0][0]).toBe(thrown);
+    expect(mounted.client.stopped).toBe(true);
+    expect(mounted.clock.pending()).toBe(0);
+  });
+
+  it("the default frame source with no 2d context calls onError with the reason", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const clock = fakeClock();
+    const client = fakeClient();
+    const onError = vi.fn();
+    const canvas = canvasRef({ globalAlpha: 1, drawImage: () => undefined });
+    // No frameSource key at all: an explicit undefined would replace the default.
+    const { result } = renderHook(() =>
+      useFlight({
+        canvas,
+        onDone: vi.fn(),
+        onError,
+        rng: createRng(7),
+        createClient: () => client,
+        requestFrame: clock.requestFrame,
+        cancelFrame: clock.cancelFrame,
+      }),
+    );
+
+    await startAndDrawFirstFrame({ result, clock });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((onError.mock.calls[0][0] as Error).message).toBe("the browser gave no 2d context for a flight frame");
+    expect(client.stopped).toBe(true);
+    expect(clock.pending()).toBe(0);
+  });
+
+  it("a canvas of width 0 calls onError with a RangeError and ends the client", async () => {
+    const mounted = mount({ canvas: canvasRef({ globalAlpha: 1, drawImage: () => undefined }, 0) });
+
+    await mounted.result.current.start(SETTINGS);
+    await settle();
+
+    expect(mounted.onError).toHaveBeenCalledTimes(1);
+    expect(mounted.onError.mock.calls[0][0]).toBeInstanceOf(RangeError);
+    expect(mounted.client.stopped).toBe(true);
+  });
+
+  it("a flight flown to its last key frame calls onDone once with that view and ends the client", async () => {
+    const mounted = mount({ speed: "slow" });
+    await mounted.result.current.start(SETTINGS);
+    await settle();
+    // 15 moves of 3 s: the last move ends at 45 s, the sixteenth frame.
+    for (let i = 0; i <= 15; i++) {
+      mounted.clock.frame(i * 3000);
+      await settle();
+    }
+
+    // The start view plus the 15 key frames: the flight finished at its last key frame.
+    expect(mounted.client.requests).toHaveLength(16);
+    expect(mounted.onDone).toHaveBeenCalledTimes(1);
+    expect(mounted.onDone).toHaveBeenCalledWith(mounted.client.requests[15].view);
+    expect(mounted.client.stopped).toBe(true);
+    expect(mounted.onError).not.toHaveBeenCalled();
   });
 });
