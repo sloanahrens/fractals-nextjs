@@ -17,7 +17,7 @@
  * behaviour (the step handler's statement order and its place against the
  * settled-picture effect, the default of the hop's replace flag, the walk's and
  * the tour's separate refs, the detector's call shape, the crossfade and the
- * no-jump checks), so they were dropped and named on bead fr-ktx7.
+ * no-jump checks), so they were dropped.
  */
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
