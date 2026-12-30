@@ -182,6 +182,13 @@ describe("the reviewed post-land workflow", () => {
     expect(check().map((line) => line.trim())).toContain("- run: make gate");
   });
 
+  it("skips the gate only for a commit the landing gate passed", () => {
+    const lines = check().map((line) => line.trim());
+    expect(lines).toContain("- id: gated");
+    expect(lines).toContain(`run: state="$(curl -fsS -m 30 -H "Authorization:Bearer $GITHUB_TOKEN" "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status?limit=50&page=1" | jq -r '[.statuses[] | select(.context == "ci / gate (push)") | .status] | first // ""')" || state=""; if [ "$state" = success ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; echo "not run again, the landing gate passed $GITHUB_SHA"; fi`);
+    expect(lines[lines.indexOf("- run: make gate") + 1]).toBe("if: steps.gated.outputs.passed != 'true'");
+  });
+
   it("bounds the run", () => {
     expect(valueOf(check(), "timeout-minutes")).toBe("15");
   });
