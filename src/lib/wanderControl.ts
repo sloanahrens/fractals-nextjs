@@ -20,6 +20,8 @@ export interface WanderPillState {
   countdown: number | null;
   /** A full render is in flight. The countdown is not shown while it is. */
   rendering: boolean;
+  /** A flight is under way: no step is due, so no countdown is shown. */
+  flying?: boolean;
 }
 
 export interface WanderPillLabel {
@@ -35,14 +37,15 @@ export interface WanderPillLabel {
 
 /**
  * Off: a play glyph and "Auto-wander". On: a pause glyph and "Wandering", with
- * " · N s" after it only while a countdown is running and no render is in
- * flight — a render suspends the wait, and a number that is not counting down
- * would only mislead.
+ * " · N s" after it only while a countdown is running, no render is in flight
+ * and no flight is under way — a render suspends the wait, a flight has no
+ * step to count to, and a number that is not counting down would only mislead.
  */
 export function wanderPillLabel({
   on,
   countdown,
   rendering,
+  flying = false,
 }: WanderPillState): WanderPillLabel {
   if (!on) {
     return {
@@ -55,6 +58,7 @@ export function wanderPillLabel({
 
   const counting =
     !rendering &&
+    !flying &&
     countdown !== null &&
     Number.isFinite(countdown) &&
     countdown >= 0;

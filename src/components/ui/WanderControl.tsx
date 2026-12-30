@@ -16,6 +16,8 @@ interface WanderControlProps {
   countdown: number | null;
   /** A full render is in flight. */
   rendering: boolean;
+  /** A flight is under way: the pill says Wandering with no countdown. */
+  flying?: boolean;
   /** Turns the walk on or off: the Settings checkbox's own handler. */
   onToggle: (enabled: boolean) => void;
   /** True shows the first-run tooltip and pulse. */
@@ -74,8 +76,9 @@ function Glyph({ kind }: { kind: "play" | "pause" }) {
  * The Auto-wander switch on the picture: a pill in the bottom right that says
  * whether the walk is on and turns it on or off, so a first-time visitor can
  * find it without opening Settings. Off it reads "Auto-wander" with a play
- * glyph; on it reads "Wandering" with a pause glyph and the seconds to the next
- * step while the countdown runs (`wanderPillLabel`). It is an `aria-pressed`
+ * glyph; on it reads "Wandering" with a pause glyph, and the seconds to the next
+ * step only while a step is counting down, not while a flight is under way
+ * (`wanderPillLabel`). It is an `aria-pressed`
  * button whose accessible name is "Auto-wander" in both states.
  *
  * It holds no walk state — the page does, and the Settings checkbox is another
@@ -96,6 +99,7 @@ export function WanderControl({
   on,
   countdown,
   rendering,
+  flying = false,
   onToggle,
   nudge = false,
   hidden = false,
@@ -117,7 +121,7 @@ export function WanderControl({
     return () => observer.disconnect();
   }, [leadingWidth]);
 
-  const label = wanderPillLabel({ on, countdown, rendering });
+  const label = wanderPillLabel({ on, countdown, rendering, flying });
   const showNudge = nudge && !hidden;
 
   return (

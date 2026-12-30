@@ -89,7 +89,7 @@ describe("the Surprise me button", () => {
 });
 
 describe("the Auto-wander card in Settings", () => {
-  it("is its own card with one checkbox, an interval box and a countdown line", async () => {
+  it("is its own card with one checkbox and the three flight speeds, Medium pressed", async () => {
     const dialog = await openSettings();
     const card = cardFor(dialog, "Auto-wander");
 
@@ -101,11 +101,28 @@ describe("the Auto-wander card in Settings", () => {
     expect(checkboxes[0]).toBe(toggle);
     expect(toggle.checked).toBe(false);
 
-    const interval = within(card).getByLabelText(
-      "Seconds between steps",
-    ) as HTMLInputElement;
+    const speeds = within(card).getByRole("group", { name: "Flight speed" });
+    expect(
+      within(speeds).getByRole("button", { name: "Medium" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(within(card).queryByLabelText("Seconds between steps")).toBeNull();
+    expect(card.textContent).not.toContain("Next step in about");
+  });
+
+  it("keeps the seconds box and the countdown under reduced motion", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList);
+    const dialog = await openSettings();
+    const card = cardFor(dialog, "Auto-wander");
+
+    const toggle = within(card).getByRole("checkbox", { name: "Auto-wander" });
+    const interval = within(card).getByLabelText("Seconds between steps") as HTMLInputElement;
     expect(interval.type).toBe("number");
     expect(interval.value).toBe("5");
+    expect(within(card).queryByRole("group", { name: "Flight speed" })).toBeNull();
 
     expect(card.textContent).not.toContain("Next step in about");
     fireEvent.click(toggle);
