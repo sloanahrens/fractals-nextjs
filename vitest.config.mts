@@ -16,5 +16,7 @@ export default defineConfig({
     // The ci-aux runner's 4 cores are shared by two jobs, so each unit run
     // takes 2 workers and the two together stay within the cores.
     maxWorkers: 2,
+    // The per-test line of the unit suite; never raise it to land a change.
+    testTimeout: 2500,
   },
 });
