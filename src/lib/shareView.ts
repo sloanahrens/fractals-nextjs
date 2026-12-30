@@ -5,9 +5,10 @@
  *
  * The three decisions are here so a Node suite can drive them: whether there is
  * a sheet, what to hand it, and what a refusal means. What it hands over is the
- * link Copy link puts on the clipboard (`copyLinkUrl`) under the head's own
- * title for the view (`describeViewLine` plus `TITLE`), so the sheet and the
- * clipboard never disagree.
+ * link Copy link puts on the clipboard (`copyLinkUrl`), so the sheet and the
+ * clipboard never disagree. Its title is the head's own for the view
+ * (`describeViewLine` plus `TITLE`), so the words the sheet shows are the words
+ * a chat shows for the same link.
  */
 
 import { TITLE } from "./siteText";
