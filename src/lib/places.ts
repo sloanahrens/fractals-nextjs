@@ -1382,7 +1382,7 @@ const SINE_SQUARED_PLACES: readonly Place[] = [
   },
 ];
 
-// The Sin z+z set (fr-o11n), principal branch, drawn headless at 400x300. The
+// The Sin z+z set, principal branch, drawn headless at 400x300. The
 // whole-set place is the opening view (zoom 1, x -2..2, the widest the explorer
 // allows): the central body, two lobes meeting at the origin, and the real axis
 // running out through it. The set is symmetric about the real axis, so every
@@ -1391,7 +1391,7 @@ const SINE_SQUARED_PLACES: readonly Place[] = [
 // 6.77, measured at cap 200 on a 0.01 grid), so the close frame is centred
 // there.
 //
-// The four deeper frames (fr-yu7t) were scored the way the Cosine and Sine of z
+// The four deeper frames were scored the way the Cosine and Sine of z
 // squared places were, at 64x48 at Auto's count for the zoom, by the share of
 // pixels in the set and by the share of the single commonest colour: two of the
 // beads on the bare thread between the body and that first bead, at 4.246
