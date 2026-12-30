@@ -1,12 +1,6 @@
 /**
- * A view as a link: the explorer's state as a short URL fragment, and back.
- *
- * Everything a picture is made of lives in the page — which fractal, where it
- * is framed, how deep, which colours, how many iterations, how big the canvas
- * is — so a view somebody found has no way of leaving the browser it was found
- * in. This module is the one description of what a link carries and the one
- * reader of it, kept apart from the page so both halves are pure: no window, no
- * location, no history, and a round trip a test can drive in Node.
+ * A view as a link: the explorer's state as a short URL fragment, and back,
+ * kept apart from the page so both halves are pure and a round trip runs in Node.
  *
  * The form is a query string without its `#`, version first, then one short key
  * per field in a fixed order:
@@ -14,52 +8,29 @@
  *   v=1&f=julia&k=Classic&x=-0.644&y=-0.094&z=2.56&s=fire&i=auto&w=800&h=600
  *
  * `v` is the version, so a link from a build that means something else by these
- * keys is refused rather than half-read. `f` names the fractal and `k`, written
- * only beside a fractal that takes a variant, names it: for Julia a named
- * constant or a custom name that is a point of the plane written out (see
- * `julia.ts`), for the Multibrot its power (`f=multibrot&k=4`), and for the
- * other families their setting -- `fractalVariants` in `fractalTypes.ts` is
- * the list. `x` and `y` are the centre, `z` the zoom, `s` the colour scheme —
- * colour is part of the picture, so `r` and `o` below travel with it — `i` the
- * iteration setting, `auto` or the count when the slider is in charge, and
- * `w`/`h` the canvas size as a pair. Short keys, because a link is meant to be
- * pasted into a chat; a fixed order, so one view is always one string.
+ * keys is refused rather than half-read. `f` names the fractal, `k` its variant
+ * (`fractalVariants` in `fractalTypes.ts` is the list), `x`/`y` the centre, `z`
+ * the zoom, `s` the colour scheme, `i` the iteration setting (`auto` or the
+ * count) and `w`/`h` the canvas size as a pair. Short keys for pasting into a
+ * chat; a fixed order, so one view is one string.
  *
- * The scheme has two settings of its own, written between `s` and `i` because
- * they are colour, not shape: `r=1` when the scheme is reversed, and `o` how
- * far round the palette it starts (`s=fire&r=1&o=0.25`). Each is written only
- * when it is asking for something — no `r` is not reversed, no `o` is a shift
- * of nought — so the link of a view that touches neither is byte for byte what
- * it was before these existed.
+ * Colour travels with `s`: `r=1` when reversed and `o` how far round the palette
+ * it starts (`s=fire&r=1&o=0.25`), each written only when it asks for something.
+ * `m` names the orbit trap (`orbitTrap.ts`); it is carried like `r` and `o` but
+ * is not colour-only (`linkWithoutColour` keeps it), because a trap picture is
+ * made of other numbers and a change of `m` is a new render.
  *
- * `m` names the colouring method when it is not the iteration count: `point`,
- * `line` or `circle`, an orbit trap (`orbitTrap.ts`), written after `o`. It is
- * carried like `r` and `o` — no `m` is the iteration count, and a value this
- * build cannot read is no trap — but it is not a colour-only key
- * (`linkWithoutColour` keeps it), because a trap picture is made of other
- * numbers than a count picture and a change of `m` is a new render.
+ * A number is plain decimal digits, at most ten significant, no trailing zeros,
+ * never an exponent: the deepest zoom shows 4e-4 of the plane and a coordinate
+ * must survive to about 1e-9.
  *
- * A number is written as plain decimal digits: at most ten significant of them,
- * no trailing zeros, never an exponent. Ten, because the deepest zoom shows
- * 4e-4 of the plane and a coordinate has to survive to about 1e-9 to come back
- * where it was.
- *
- * Reading is the suspicious half. A link arrives from anywhere, so nothing in
- * it is trusted: an unknown key is ignored, and every value is judged on its
- * own and left out when it fails, which puts the page on its default for that
- * field rather than on a broken one — and that default is the named fractal's
- * own frame for a centre or a zoom, since a link may name a picture and no
- * place in it (`viewLinkState.ts`). Nothing here throws — not for a truncated
- * fragment, not for a percent sign that ends the string, not for a 600
- * character paste — so a bad link is a page looking the way it did before,
- * never an error screen.
- *
- * Several of these views in order are a *tour link* (`tourLink.ts`): the module
- * writes the same fields under one column per field, so a stop of a tour is
- * this codec's view and is written and read by these functions. The other
- * meaning of the word in this file is {@link decodeTour} below, the `#tour`
- * fragment that asks a page for a wandering tour rather than naming views to
- * walk.
+ * Reading trusts nothing: an unknown key is ignored and every value is judged
+ * on its own and left out when it fails, so the page keeps its default (the
+ * named fractal's own frame for a centre or zoom, see `viewLinkState.ts`).
+ * Nothing here throws, even for a truncated fragment or a 600 character paste.
+ * Several views in order are a *tour link* (`tourLink.ts`), which writes the
+ * same fields under one column per field. {@link decodeTour} is the `#tour`
+ * fragment that asks for a wandering tour rather than naming views.
  */
 
 import type { ColorScheme, TrapShape } from "../types/fractal";
@@ -74,26 +45,19 @@ import {
 import { TRAP_SHAPES } from "./orbitTrap";
 
 /**
- * The view the explorer is in, as a link carries it.
- *
- * The field names are the page's own, so wiring this up is a pass field by
- * field rather than a translation between two vocabularies.
+ * The view the explorer is in, as a link carries it. The field names are the
+ * page's own, so wiring this up is a pass field by field, not a translation.
  */
 export interface ViewLinkState {
   /** Id of the fractal drawn, from {@link FRACTAL_TYPES} */
   fractalType: string;
   /**
-   * The fractal's variant (`fractalVariants`), written as `k`: the setting the
-   * fractal takes beside its view. Julia, the Multibrot, Newton, the Magnet and
-   * the Phoenix have one -- for Julia a named constant or a custom name that
-   * spells out a point (`julia.ts` has both spellings), for the Multibrot its
-   * power, for Newton its polynomial, for the Magnet its type and for the
-   * Phoenix its constant.
-   *
-   * Written only beside a fractal that takes it and can draw the value,
-   * because the fractal and its variant are one choice; a state that names a
-   * variant for another fractal, or a power for Julia, is not one this codec
-   * writes, and its link reads back without it.
+   * The fractal's variant (`fractalVariants`), written as `k`: for Julia a
+   * named constant or custom point (`julia.ts`), for the Multibrot its power,
+   * Newton its polynomial, the Magnet its type, the Phoenix its constant.
+   * Written only beside a fractal that takes it and can draw the value, since
+   * fractal and variant are one choice; a variant for another fractal reads
+   * back without it.
    */
   variant?: string;
   /** Real part of the centre of the view */
@@ -104,32 +68,23 @@ export interface ViewLinkState {
   zoomLevel: number;
   /** Colour scheme the picture is drawn in */
   colorScheme: ColorScheme;
-  /**
-   * Whether the colour scheme is walked backwards (`ColorOptions.reverse`).
-   * Written as `r=1`, and only when it is true: a link that says nothing about
-   * reversing names the scheme the app has always drawn.
-   */
+  /** Whether the scheme is walked backwards (`ColorOptions.reverse`), `r=1` */
   reverse?: boolean;
   /**
    * How far round the palette the colours start, a fraction of a turn
-   * (`ColorOptions.shift`). Written as `o`, and only when it is not nought.
+   * (`ColorOptions.shift`). Written as `o` only when not nought.
    */
   shift?: number;
   /**
-   * The orbit trap the picture is coloured by, or null for the iteration-count
-   * picture. Written as `m` (the colouring method), and only when it is a
-   * shape: a link that says nothing about it names the picture the app has
-   * always drawn.
+   * The orbit trap the picture is coloured by, or null for iteration counts.
+   * Written as `m` only when it is a shape.
    */
   trap?: TrapShape | null;
   /** Whether the zoom picks the iteration count instead of the slider */
   autoIterationsOn: boolean;
   /**
    * The count the slider is on, in force when {@link autoIterationsOn} is
-   * false.
-   *
-   * An auto view carries no count: the zoom picks one, and a number left over
-   * from before the switch is not part of the picture.
+   * false. An auto view carries no count: the zoom picks one.
    */
   maxIterations?: number;
   /** Canvas width in pixels */
@@ -143,10 +98,8 @@ export const VIEW_LINK_VERSION = 1;
 
 /**
  * The canvas sizes the resolution buttons offer, as the pairs a link carries.
- *
- * A size is one of these three pairs rather than any width with any height,
- * because the buttons are the only way the app makes a canvas: a link naming
- * another pair names a view the app cannot reach.
+ * The buttons are the only way the app makes a canvas, so any other pair names
+ * a view the app cannot reach.
  */
 export const CANVAS_SIZES: readonly { width: number; height: number }[] = [
   { width: 400, height: 300 },
@@ -155,11 +108,9 @@ export const CANVAS_SIZES: readonly { width: number; height: number }[] = [
 ];
 
 /**
- * How far from the origin a link may put the centre.
- *
- * Every fractal here is framed within a few units of it and the base view is
- * 4 x 3, so a coordinate outside this box is not a view anyone found; reading
- * one would be following a link to empty plane.
+ * How far from the origin a link may put the centre. Every fractal here is
+ * framed within a few units of it and the base view is 4 x 3, so a coordinate
+ * outside this box is a link to empty plane.
  */
 const COORDINATE_LIMIT = 10;
 
@@ -167,11 +118,8 @@ const COORDINATE_LIMIT = 10;
 const SIGNIFICANT_DIGITS = 10;
 
 /**
- * The longest fragment worth reading.
- *
- * A link for even the busiest state is well under 150 characters, so this cap
- * is a generous bound rather than a real one, and there is no reason to walk a
- * longer paste.
+ * The longest fragment worth reading. Even the busiest state is well under 150
+ * characters, so this is a generous bound.
  */
 export const MAX_FRAGMENT_LENGTH = 500;
 
@@ -183,20 +131,18 @@ const NUMBER_PATTERN = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 /**
  * A number as the format writes it: plain decimal digits, at most ten
- * significant of them, no trailing zeros and never an exponent.
+ * significant, no trailing zeros and never an exponent.
  *
  * @param value - The number to write
- * @returns Its text, or null when the format cannot carry the value at all:
- *   one that is not finite, or one so small that plain decimal needs more
- *   places than JavaScript will write
+ * @returns Its text, or null when the value is not finite or too small for
+ *   plain decimal within JavaScript's 100 places
  */
 function numberText(value: number): string | null {
   if (!Number.isFinite(value)) return null;
   if (value === 0) return "0";
 
   // The most significant digit sits at 10^exponent, so this many places past
-  // the point keeps SIGNIFICANT_DIGITS of them. A number at or above 10^9
-  // needs none of them.
+  // the point keeps SIGNIFICANT_DIGITS of them.
   const exponent = Math.floor(Math.log10(Math.abs(value)));
   const places = Math.max(0, SIGNIFICANT_DIGITS - 1 - exponent);
 
@@ -209,8 +155,8 @@ function numberText(value: number): string | null {
   }
 
   // 2.560000000 -> 2.56, 10000.0000000 -> 10000. The integer case keeps its
-  // zeros: they are the magnitude, not padding. A value that rounds away to
-  // nothing (-0.000) is zero at this precision and says so.
+  // zeros: they are the magnitude. A value that rounds away to nothing
+  // (-0.000) is zero at this precision and says so.
   const trimmed = text.includes(".")
     ? text.replace(/0+$/, "").replace(/\.$/, "")
     : text;
@@ -220,11 +166,7 @@ function numberText(value: number): string | null {
 
 /**
  * The number a link's text stands for, or null when it is not one this format
- * writes.
- *
- * Strict on purpose. `Number` on its own reads `0x10` as 16, `1e3` as 1000 and
- * ` 12 ` as 12; a link is text from somewhere else, and the only number this
- * format writes is decimal digits with an optional sign and point.
+ * writes. Strict on purpose: `Number` reads `0x10` as 16 and `1e3` as 1000.
  *
  * @param text - The value out of the fragment, or null when the key was absent
  * @returns The number, or null when the text is not one
@@ -242,10 +184,8 @@ function fractalNamed(id: string | null | undefined): string | null {
 }
 
 /**
- * A variant value this build reads, or null: a Julia constant (named or custom)
- * or a Multibrot power. Which fractal a value belongs to is not asked here,
- * since the codec reads every field on its own; the page's half
- * (`viewLinkToUpdates`) keeps a value for a fractal that can use it.
+ * A variant value this build reads, or null. Which fractal it belongs to is not
+ * asked here; `viewLinkToUpdates` keeps a value for a fractal that can use it.
  */
 function variantNamed(name: string | null | undefined): string | null {
   return FRACTAL_TYPES.some((type) => isVariantValue(type.id, name))
@@ -268,9 +208,7 @@ function coordinateOf(value: number | null): number | null {
 
 /**
  * The trap a link's `m` names, or null when it names none this build reads.
- *
- * Only the three spellings are traps, exactly: no case folding, no padding, so
- * `m=Point`, `m=` and `m=spiral` are no trap and the page keeps its own.
+ * Only the exact spellings are traps: no case folding, no padding.
  */
 function trapFrom(text: string | null): TrapShape | null {
   return TRAP_SHAPES.find((shape) => shape === text) ?? null;
@@ -281,12 +219,8 @@ const SHIFT_DECIMALS = 2;
 
 /**
  * The shift a link's `o` names, or null when it names none this build reads.
- *
- * Only a number inside 0 to 1 is a shift of this palette: the mapping adds the
- * shift modulo a whole turn, so a whole turn is no shift at all and reads as
- * nought, while a value outside the range — negative, past 1, or not a number
- * — is left out rather than wrapped. A link that says `o=7` is not a link about
- * any palette this app draws.
+ * Only a number in 0 to 1 is a shift: a whole turn reads as nought, and a value
+ * outside the range is left out rather than wrapped.
  */
 function shiftFrom(text: string | null): number | null {
   const value = numberFrom(text);
@@ -296,15 +230,12 @@ function shiftFrom(text: string | null): number | null {
 }
 
 /**
- * The shift a link writes, or null when it writes none.
- *
- * The shift is a fraction of a turn and two decimals is enough of one: a
- * hundredth of the way round a palette is a shade nobody can name, and the
- * shorter `o` keeps a link short. A shift whose two decimals come to a whole
- * turn — 0.999 rounds there — is the colours a shift of nought gives, so none
- * is written, exactly as for a shift of nought itself. A value outside 0 to 1
- * is written as the fraction it is worth (`shiftFrom` reads it back the same
- * way), since the mapping reads every shift modulo a turn.
+ * The shift a link writes, or null when it writes none. Two decimals of a turn
+ * is enough — a hundredth round a palette is a shade nobody can name — and keeps
+ * a link short. A shift rounding to a whole turn (0.999) is the colours of no
+ * shift, so none is written. A value outside 0 to 1 is written as its fraction,
+ * since the mapping reads every shift modulo a turn (`shiftFrom` reads it back
+ * the same way).
  */
 function shiftForLink(shift: number | undefined): number | null {
   if (shift === undefined || !Number.isFinite(shift)) return null;
@@ -317,11 +248,8 @@ function shiftForLink(shift: number | undefined): number | null {
 }
 
 /**
- * A zoom inside the explorer's range, or null.
- *
- * Clamped rather than refused: a zoom past either end is a view of this
- * fractal, just not as far out or as far in as it says, and the app clamps a
- * wheel or a drag the same way.
+ * A zoom inside the explorer's range, or null. Clamped rather than refused: a
+ * zoom past either end is still a view of this fractal, as a wheel or drag is.
  */
 function zoomOf(value: number | null): number | null {
   return value === null ? null : clampZoom(value);
@@ -329,11 +257,8 @@ function zoomOf(value: number | null): number | null {
 
 /**
  * An iteration count inside the slider's range, landed on its step, or null.
- *
- * A count outside the range is not one the explorer can be in and is refused.
- * One inside it but off the step is put on the step, the way the count the zoom
- * picks is, so a hand-written link still lands on a value the slider can show
- * rather than being thrown away over one digit.
+ * Out of range is refused; off-step is rounded, so a hand-written link still
+ * lands on a value the slider can show.
  */
 function countOnStep(value: number | null): number | null {
   if (value === null || !Number.isInteger(value)) return null;
@@ -345,11 +270,8 @@ function countOnStep(value: number | null): number | null {
 }
 
 /**
- * The canvas size a link carries, or null.
- *
- * The width and the height are one value: a pair the resolution buttons do not
- * offer is not a size, so neither is read rather than the width being taken and
- * the height dropped.
+ * The canvas size a link carries, or null. Width and height are one value: a
+ * pair the resolution buttons do not offer is not a size.
  */
 function canvasSize(
   width: number | null,
@@ -378,11 +300,10 @@ function addNumber(
 /**
  * The link for a view.
  *
- * A field the format cannot carry is left out of the link, exactly as the
- * decoder leaves out a field it cannot read, so the two halves agree on what a
- * link holds and the reader fills in whatever is missing: the page's opening
- * view, or the named fractal's own frame for a centre or a zoom
- * (`viewLinkState.ts`). The version is always written.
+ * A field the format cannot carry is left out, exactly as the decoder leaves
+ * out a field it cannot read, so the reader fills in whatever is missing (the
+ * page's opening view, or the named fractal's own frame for a centre or a zoom,
+ * see `viewLinkState.ts`). The version is always written.
  *
  * @param state - The view to write
  * @returns The fragment's text, beginning `v=1&` and with no leading `#`
@@ -390,16 +311,14 @@ function addNumber(
 export function encodeView(state: ViewLinkState): string {
   const fields = new URLSearchParams();
 
-  // Written in this order because the string a view produces is part of the
-  // format: one view is always one link.
+  // Fixed order because the string is part of the format: one view is one link.
   fields.set("v", String(VIEW_LINK_VERSION));
 
   const fractal = fractalNamed(state.fractalType);
   if (fractal !== null) fields.set("f", fractal);
 
   // The variant belongs to the fractal it was chosen with, so it is written
-  // beside a fractal that takes one and can draw it (a Julia constant beside
-  // Julia, a power beside the Multibrot) and nowhere else.
+  // only beside a fractal that takes one and can draw it.
   if (fractal !== null && isVariantValue(fractal, state.variant)) {
     fields.set("k", state.variant);
   }
@@ -411,8 +330,8 @@ export function encodeView(state: ViewLinkState): string {
   const scheme = schemeNamed(state.colorScheme);
   if (scheme !== null) fields.set("s", scheme);
 
-  // The scheme's own two settings, beside it and before the iteration count:
-  // they colour the picture without changing what it is made of.
+  // The scheme's own two settings, written between `s` and `i`: they colour
+  // the picture without changing what it is made of.
   if (state.reverse) fields.set("r", "1");
   addNumber(fields, "o", shiftForLink(state.shift));
   const trap = trapFrom(state.trap ?? null);
@@ -441,15 +360,10 @@ const TOUR_FRAGMENT = "tour";
 const COLOUR_ONLY_KEYS = ["s", "r", "o"];
 
 /**
- * A link with everything that only colours it left out.
- *
- * Colour is the one part of a view that does not change what the picture is
- * made of: the same fractal, framed the same way, drawn another way. That is
- * the scheme itself and its two settings — a reversal and a shift — and two
- * links that agree in everything else name a picture whose iteration counts are
- * the same numbers, so the page asks this before it repaints the canvas from
- * the counts of the render that finished (`FractalRenderer.recolour`) rather
- * than counting the view again.
+ * A link with everything that only colours it left out: the scheme and its two
+ * settings. Two links that agree in everything else have the same iteration
+ * counts, so the page asks this before repainting from the finished render's
+ * counts (`FractalRenderer.recolour`) rather than counting again.
  *
  * @param fragment - The link, with or without its leading `#`
  * @returns The same link without its `s`, `r` and `o` fields, and without a
@@ -465,21 +379,13 @@ export function linkWithoutColour(fragment: string): string {
 }
 
 /**
- * Whether a link asks for a tour to start.
- *
- * Two spellings do: the whole fragment is `#tour`, or a link of this version
- * carries `tour=1` beside its view. Neither is something `encodeView` writes —
- * a tour is a thing a link does when it is opened, not part of the view — so
- * the address bar goes back to following the view once the tour has started.
- *
- * `tour=1` is read only in a link the decoder would read: a fragment from
- * another version, or one past {@link MAX_FRAGMENT_LENGTH}, asks for nothing,
- * and so does any other value of `tour`. The view a `#tour` link opens on is
- * the page's default, because the fragment carries no field of a view.
- *
- * This is the *wandering* tour, which carries no views. A link that names the
- * views to walk is a tour link (`tourLink.ts`), whose columns this function
- * does not read; the two are told apart by their own limits and keys.
+ * Whether a link asks for a tour to start: the whole fragment is `#tour`, or a
+ * link of this version carries `tour=1` beside its view. Neither is something
+ * `encodeView` writes, so the address bar returns to following the view.
+ * `tour=1` is read only in a link the decoder would read (same version, within
+ * {@link MAX_FRAGMENT_LENGTH}); `#tour` opens on the page's default. This is
+ * the *wandering* tour; a link naming views to walk is a tour link
+ * (`tourLink.ts`), whose columns this function does not read.
  *
  * @param fragment - The link, with or without its leading `#`
  * @returns True when the link asks for a tour; false for anything else,
@@ -514,22 +420,19 @@ export function decodeView(fragment: string): Partial<ViewLinkState> {
   if (typeof fragment !== "string") return state;
   if (fragment.length > MAX_FRAGMENT_LENGTH) return state;
 
-  // A fragment copied out of a URL bar carries its `#`, and the one a Copy
-  // link button writes does not.
+  // A fragment from a URL bar carries its `#`; a Copy link button's does not.
   const text = fragment.startsWith("#") ? fragment.slice(1) : fragment;
   const fields = new URLSearchParams(text);
 
-  // The version is read first and nothing else is read without it: a link from
-  // a build that means something else by these keys is not half a view, it is
-  // no view.
+  // The version is read first and nothing else without it: a link from a build
+  // that means something else by these keys is no view.
   if (fields.get("v") !== String(VIEW_LINK_VERSION)) return state;
 
   const fractal = fractalNamed(fields.get("f"));
   if (fractal !== null) state.fractalType = fractal;
 
-  // Read on its own, like every other value here: the format writes a variant
-  // only beside a fractal that takes one, and a link that carries one without
-  // its fractal still names a value this build can draw.
+  // Read on its own, like every value here: a variant without its fractal still
+  // names a value this build can draw.
   const variant = variantNamed(fields.get("k"));
   if (variant !== null) state.variant = variant;
 
@@ -545,9 +448,8 @@ export function decodeView(fragment: string): Partial<ViewLinkState> {
   const scheme = schemeNamed(fields.get("s"));
   if (scheme !== null) state.colorScheme = scheme;
 
-  // Read on their own, as every field here is: a link that carries the
-  // scheme's two settings without a scheme the build knows still names a
-  // reversal and a shift, and the scheme they are applied to is the page's.
+  // Every field is read on its own: a reversal or a shift without a known
+  // scheme still names one, applied to the page's scheme.
   if (fields.get("r") === "1") state.reverse = true;
 
   const shift = shiftFrom(fields.get("o"));
