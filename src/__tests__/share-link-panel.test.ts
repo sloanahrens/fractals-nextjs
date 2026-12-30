@@ -7,9 +7,8 @@
  * the same effect path through a `hashchange` listener, the address bar is
  * moved with `replaceState` rather than an assignment to it, and the Copy link
  * button falls back to a field the user can select from when the clipboard will
- * not take the URL. The suite runs in Node with no DOM to render into, so this
- * reads the page source instead, the way the manual coordinates and version
- * tests here do.
+ * not take the URL. This file reads the page source instead, the way the manual
+ * coordinates and version tests here do.
  *
  * What a link means once it is decoded is `viewLinkState`'s own test's
  * business, and what the codec writes is `viewLink`'s.
