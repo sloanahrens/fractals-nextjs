@@ -66,7 +66,7 @@ before the first release (`workflows/README.md` in the devops repo).
 
 ## Building and testing it here
 
-This is a module of its own, so the Node gates never build it and it never
+This is a module of its own, so the Node build never builds it and it never
 needs Node. Its one external requirement, `gt.local/devops`, comes from the
 Forgejo Go registry, so a build needs the proxy set the way the devops repo's
 `consume.yml` sets it:
@@ -76,10 +76,9 @@ make deploy-check          # go test ./... and go vet ./..., with the proxy set
 cd deploy && go test .     # the same by hand, with GOPROXY/GOPRIVATE in the environment
 ```
 
-`make deploy-check` is **not part of `make gate`**: the landing gate runs in a
-Node image with no Go toolchain and no route to the Forgejo registry, so the
-Go half of this app is checked by hand or on a runner that has both. Everything
-that decides what a release does is in these files, and the mock test asserts
+`make deploy-check` is **part of `make gate`**, so running the gate needs Go and
+a route to the Forgejo registry. Everything that decides what a release does is
+in these files, and the mock test asserts
 it: the service name, its labels, image, scaling, runtime account, port,
 health path and memory limit, and that no config file holds a secret.
 

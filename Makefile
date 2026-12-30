@@ -110,12 +110,12 @@ test: deps
 
 presubmit: check
 
-gate: ci-install check build test
+gate: ci-install check build test deploy-check
 
 # ── Integration tier (the deployed app) ─────────────────────────────────
 # The checks that call a deployed app, and the one suite here that needs the
-# network. It is deliberately not in `gate`: the gate runs with no network and
-# no deployment to call, and it must keep passing on a machine that has neither.
+# network. It is deliberately not in `gate`: the gate calls no deployment, and
+# it must keep passing on a machine that has none.
 # Run by hand against any deployment, or by the staging workflow after a deploy
 # (`make integration INTEGRATION_URL=<url> EXPECT_SHA=<commit>`). STAGING_URL is
 # the older name for the same URL and still works; INTEGRATION_URL wins if both
@@ -214,9 +214,9 @@ check-prod-url:
 
 # ── The deploy program (deploy/, a Go module of its own) ──────────────────
 # The Pulumi program the release flow runs, and the mock test that covers it
-# (deploy/README.md). It is not part of `gate`: the landing gate runs in a Node
-# image with no Go toolchain and no route to a Go registry that serves
-# gt.local/devops, the one module this needs.
+# (deploy/README.md). It is part of `gate`: running the gate needs Go and the Go
+# registry the params file names, which serves gt.local/devops, the one module
+# this needs.
 #
 # The registry is the deployment's own, so its URL is not written here: it is
 # the `goModuleRegistryUrl` key of the params file (PARAMS_FILE), so a fork
