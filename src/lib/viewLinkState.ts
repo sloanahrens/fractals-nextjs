@@ -6,8 +6,9 @@
  * refused fields): the centre and zoom from the frame of the fractal the link
  * names — so a link naming a picture and no place is about its whole view — and
  * every other field from the view the page opens on (`DEFAULT_VIEW_LINK_UPDATES`).
- * `viewLinkUpdatesFrom` is that reading and filling in one call, for the loaded
- * fragment and every `hashchange` (a paste is a load).
+ * The filling lives here rather than in the page so the whole rule can be
+ * driven in Node. `viewLinkUpdatesFrom` is that reading and filling in one
+ * call, for the loaded fragment and every `hashchange` (a paste is a load).
  *
  * The rest is the throttle: a view moves many times a second, and a
  * `replaceState` per settled view is work for a string nobody reads.

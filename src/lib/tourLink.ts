@@ -16,10 +16,11 @@
  * A stop carries what a view carries except the canvas size (the page's own)
  * and `i` when the zoom picks the count (writing `auto` is the default). Values
  * are percent-encoded with `encodeURIComponent` because the serializer would
- * escape the `~` that holds a column together; the codec's writer does too. A
- * full tour of long stops (custom Julia constants, ten-digit negative centres,
- * the deepest zoom, the largest count) runs well past the 500 a single view is
- * read up to, so a tour owns a ceiling of its own.
+ * escape the `~` that holds a column together; the codec's own writer escapes
+ * `~` too, so a value it produced can never contain one. A full tour of long
+ * stops (custom Julia constants, ten-digit negative centres, the deepest zoom,
+ * the largest count) runs well past the 500 a single view is read up to, so a
+ * tour owns a ceiling of its own.
  */
 
 import { VIEW_LINK_VERSION, decodeView, encodeView } from "./viewLink";
@@ -107,7 +108,8 @@ function stopFields(stop: ViewLinkUpdates): Map<string, string> {
  * The last {@link MAX_TOUR_STOPS} stops that are not the same view as one kept
  * later, in the order they were given. Only for a tour longer than a link can
  * hold: the earliest stops are dropped, and with them a stop repeating a later
- * one, where "the same view" means the same fields the codec wrote.
+ * one, so a link naming eight places is about eight places; "the same view"
+ * means the same fields the codec wrote.
  *
  * @param rows - Every stop's fields, in order
  * @returns The last distinct eight, in order; fewer when fewer are distinct

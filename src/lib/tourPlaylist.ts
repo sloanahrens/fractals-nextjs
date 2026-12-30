@@ -4,9 +4,10 @@
  * fragment) and `tour.ts` is where the unattended tour goes next; this plays
  * one: the first stop is the view the page opens on, the rest show in order,
  * one per dwell, fading as the Tour's hops do, then the ordinary tour carries
- * on from the last stop. Pure, with no clock of its own: `nextPlaylistStop`
- * returns the stop and the walk after it; state is never changed, so a walk
- * can be replayed.
+ * on from the last stop, so a shared walk is a way in rather than a second
+ * kind of tour. Pure, with no clock of its own: `nextPlaylistStop` returns the
+ * stop and the walk after it; state is never changed, so a walk can be
+ * replayed.
  */
 
 import { MAX_TOUR_STOPS, MIN_TOUR_STOPS } from "./tourLink";
