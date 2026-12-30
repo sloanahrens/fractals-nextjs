@@ -220,8 +220,7 @@ describe("the words", () => {
   it("names no look Glass: every visitor-facing word in the app is free of it", () => {
     const root = fileURLToPath(new URL("../../", import.meta.url));
     // This file names the word to forbid it; every other file under the app's
-    // source is walked. The design note's As built is left out on purpose: it
-    // is a chronological record of the rename, not the app's wording.
+    // source is walked.
     const self = fileURLToPath(import.meta.url);
     const files = walk(`${root}src`).filter((file) => file !== self);
 

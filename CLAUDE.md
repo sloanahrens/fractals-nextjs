@@ -166,6 +166,6 @@ release-flow change.
 
 - `README.md` — the app as a visitor sees it, and how to run it.
 - `docs/design/guided-exploration.md` and `docs/design/orbit-traps.md` — the
-  designs the page and the trap engine were built to, each with an "As built".
+  designs of the page and the trap engine.
 - `git log`, the beads database and the tests — why a thing is the way it is.
   This file carries no changelog on purpose.
