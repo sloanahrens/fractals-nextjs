@@ -133,12 +133,13 @@ because the integration tier has a config of its own. A test file that needs a
 DOM opts in on its first line with `// @vitest-environment happy-dom` (the
 harness is `src/__tests__/support/renderPage.tsx`); the default stays Node.
 
-- The `src/__tests__/*-panel.test.ts` files read component **source text with
-  `readFileSync`, comments included**, because a node suite has no DOM. Many
-  assert that a forbidden identifier is absent — `not.toContain("...")` over a
-  component, or over every file under `src/`. A comment naming such a token
-  fails the gate: do not put an identifier in a comment without checking what
-  the panel tests forbid.
+- The `src/__tests__/*-panel.test.ts` files are older tests that read component
+  **source text with `readFileSync`, comments included**, for what a DOM library
+  cannot compute (layout, CSS) or to assert that a forbidden identifier is absent
+  (`not.toContain("...")` over a component, or over every file under `src/`). A new
+  test of what the page does renders it with `renderPage` under happy-dom. A comment
+  naming such a token fails the gate: do not put an identifier in a comment without
+  checking what the panel tests forbid.
 - `src/__tests__/make-targets.test.ts` reads the `Makefile`: the target names,
   the `integration` prerequisites and the `check-integration-url` message are
   pinned, and that message must stay word for word the one
