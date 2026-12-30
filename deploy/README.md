@@ -5,7 +5,7 @@ The Pulumi program that deploys this app to Cloud Run through the
 to `appdeploy.Run`, which validates it, applies the deploy policy and creates
 the service (`pkg/appdeploy` in the devops repo).
 
-The release flow runs `release`, the devops repo's release program, from the runner image; this repository holds no copy of it, so its design docs and bead ids resolve in the devops repo, not here.
+The release flow runs `release`, the devops repo's release program, from the runner image; this repository holds no copy of it, so its design docs and bead ids resolve in the devops repo, not here. Bumping the `go.mod` pin only moves the library the app compiles against.
 
 | File | What it is |
 |---|---|
@@ -81,12 +81,6 @@ a route to the Forgejo registry. Everything that decides what a release does is
 in these files, and the mock test asserts
 it: the service name, its labels, image, scaling, runtime account, port,
 health path and memory limit, and that no config file holds a secret.
-
-## The runner's `release` program
-
-The release workflows run `release` from the runner image, so this repository
-carries no copy of the devops repo's `scripts/release/`; bumping the `go.mod`
-pin only moves the library the app compiles against.
 
 ## The workflows
 
