@@ -1,19 +1,13 @@
 /**
- * The browser's own share sheet, for the view on screen.
+ * The browser's own share sheet, for the view on screen: one tap instead of
+ * copy, switch app, paste. Only some browsers have the API, so a Share button
+ * is offered only where there is a sheet, and Copy link stands alone elsewhere.
  *
- * A phone can send a link straight to the app the visitor wants it in, which is
- * one tap instead of copy, switch app, paste. Only some browsers have the API,
- * so a Share button is offered only where there is a sheet to open and Copy
- * link stands alone everywhere else.
- *
- * The three decisions are here rather than in the page, so a Node suite can
- * drive them: whether there is a sheet at all, what to hand it, and what a
- * refusal means. The button the page draws makes none of its own.
- *
- * What it hands over is the link Copy link puts on the clipboard, built by
- * `copyLinkUrl` so the sheet and the clipboard cannot disagree about the URL,
- * with the head's own title for the view (`describeViewLine` plus `TITLE`) —
- * so the words the sheet shows are the words a chat shows for the same link.
+ * The three decisions are here so a Node suite can drive them: whether there is
+ * a sheet, what to hand it, and what a refusal means. What it hands over is the
+ * link Copy link puts on the clipboard (`copyLinkUrl`) under the head's own
+ * title for the view (`describeViewLine` plus `TITLE`), so the sheet and the
+ * clipboard never disagree.
  */
 
 import { TITLE } from "./siteText";
@@ -35,11 +29,9 @@ export interface ShareNavigator {
 }
 
 /**
- * The sheet this browser opens, or null where there is none.
- *
- * `navigator.share` is the whole of the test. It is called after mount and
- * never while rendering, so the server and the first client render both draw a
- * page without the button and no hydration can mismatch.
+ * The sheet this browser opens, or null where there is none. `navigator.share`
+ * is the whole of the test; it is called after mount and never during render,
+ * so server and first client render both omit the button (no hydration mismatch).
  *
  * @param navigator - `navigator`, or a stand-in
  * @returns A function that opens the sheet, or null
@@ -80,11 +72,8 @@ export interface ShareView {
 
 /**
  * What Share hands the sheet: the query form of the link Copy link copies, on
- * this origin and path, under the view's own title.
- *
- * The query form rather than the fragment, for the reason Copy link uses it: a
- * crawler sees a query and never a fragment, so only that form previews as the
- * view it names.
+ * this origin and path, under the view's own title. The query form rather than
+ * the fragment because a crawler sees a query and never a fragment.
  *
  * @param view - The link and the title to build from
  */
