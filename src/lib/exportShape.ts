@@ -1,24 +1,15 @@
 /**
  * The wallpaper shapes Download PNG can save the view in, and the frame each
- * one draws.
+ * draws.
  *
- * The screen is 4:3 and its sizes are whole multiples of the canvas
- * (`exportSize.ts`). A wallpaper is a real screen's shape at a real screen's
- * pixels: Desktop 16:9, Phone 9:19.5 and Square 1:1.
+ * The screen is 4:3 with sizes that are whole multiples of the canvas
+ * (`exportSize.ts`); wallpapers are a real screen's shape and pixels.
  *
- * Framing. A shape's frame is the view on screen at the shape's own aspect,
- * with the whole screen view inside it and the extra plane going to the sides
- * or above and below — never cropped away. A shape wider than the screen's 4:3
- * keeps the view's height and gains plane at the sides; a taller one keeps its
- * width and gains plane above and below. So a 16:9 wallpaper of the whole
- * Mandelbrot set shows the whole set, where a frame that kept the width and
- * cut the height would lose the top and bottom of it, and a phone wallpaper
- * keeps the width it was looking at rather than a narrow slice of it.
- *
- * The picture has square pixels: the frame's aspect is the published size's
- * own, so nothing is stretched. The shapes are rounded descriptions — a
- * 1170 x 2532 phone is 9:19.48, not 9:19.5 — so the size's own pixels decide
- * the frame and the shape's nominal aspect is what the shape is called.
+ * A shape's frame is the screen view at the shape's aspect with the whole view
+ * inside it, the extra plane going to the sides (wider than 4:3) or above and
+ * below (taller), never cropped. Pixels are square: the published size's own
+ * pixels decide the frame, since shapes are rounded (1170 x 2532 is 9:19.48,
+ * not 9:19.5).
  */
 
 import type { FractalBounds } from "../types/fractal";
@@ -33,10 +24,7 @@ import {
 /** The shape Download PNG opens on: the canvas's own 4:3 view. */
 export const SCREEN_SHAPE_ID = "screen";
 
-/**
- * The aspect of the screen view: 4:3, the shape `calculateZoomBounds` draws.
- * The pivot every other shape is framed against.
- */
+/** The screen view's aspect, 4:3, the shape `calculateZoomBounds` draws. */
 export const SCREEN_ASPECT = BASE_WIDTH / BASE_HEIGHT;
 
 /** One pixel size a wallpaper shape can be saved at. */
@@ -52,26 +40,17 @@ export interface ExportShape {
   /** The select's text, naming the shape. */
   label: string;
   /**
-   * What the shape contributes to a wallpaper's file name, before the size.
-   * The screen ships one for the catalogue's completeness, but its saves keep
-   * the names they have always had (`exportFileName`), so the screen's slug is
-   * never written.
+   * The shape's part of a wallpaper's file name. The screen has one for
+   * completeness but its saves keep their old names (`exportFileName`).
    */
   slug: string;
-  /** The shape as it is named, e.g. 16/9, which the published sizes round. */
+  /** The shape's nominal aspect, e.g. 16/9; published sizes round it. */
   aspect: number;
-  /**
-   * The sizes this shape is offered at, smallest first. The screen ships none:
-   * its sizes are whole multiples of the canvas, which `exportSize.ts` works
-   * out from the canvas on screen.
-   */
+  /** The sizes offered, smallest first; the screen's come from `exportSize.ts`. */
   sizes: WallpaperSize[];
 }
 
-/**
- * The shapes, in the order the Shape select shows them: the screen first, which
- * is what the control opens on.
- */
+/** The shapes in Shape select order: the screen first, which the control opens on. */
 export const EXPORT_SHAPES: readonly ExportShape[] = [
   {
     id: SCREEN_SHAPE_ID,
@@ -114,34 +93,19 @@ export const EXPORT_SHAPES: readonly ExportShape[] = [
 ];
 
 /**
- * The shape an id names, or the screen for one this build does not know — the
- * same fallback `resolveFractalKind` gives a fractal.
- *
- * @param id - The id the page holds
- * @returns The shape to draw with
+ * The shape an id names, or the screen for an unknown id — the same fallback
+ * `resolveFractalKind` gives a fractal.
  */
 export function exportShapeFor(id: string): ExportShape {
   return EXPORT_SHAPES.find((shape) => shape.id === id) ?? EXPORT_SHAPES[0];
 }
 
 /**
- * The region of the plane a picture of a shape draws.
- *
- * The centre is the view's centre and the frame is the aspect it is asked for,
- * so its pixels are square. It always contains the screen's 4:3 view: a shape
- * wider than 4:3 keeps the view's height and widens about it, a taller one
- * keeps its width and heightens about it. The screen's own shape is the bounds
- * the page draws, to the last bit.
- *
- * Zoom and aspect are taken as given when they are usable numbers and replaced
- * by the screen's own where they are not, so a value from outside can never
- * put a NaN or an infinity into the renderer.
- *
- * @param centerX - Real part of the centre
- * @param centerY - Imaginary part of the centre
- * @param zoom - Magnification, 1 being the whole base view
- * @param aspect - Width over height the picture is drawn at
- * @returns The bounds to render
+ * The region of the plane a picture at `aspect` draws: the view's centre,
+ * always containing the screen's 4:3 view (wider keeps the height and widens,
+ * taller keeps the width and heightens). Non-finite or non-positive zoom and
+ * aspect fall back to the screen's own, so no NaN or infinity reaches the
+ * renderer.
  */
 export function exportFrame(
   centerX: number,
@@ -157,11 +121,10 @@ export function exportFrame(
   if (shape === SCREEN_ASPECT) return view;
 
   if (shape > SCREEN_ASPECT) {
-    // Wider than the screen: the view's full height is kept and the sides are
-    // filled in, so nothing the visitor was looking at is cut off. The social
-    // card's `cardBounds` (`ogView.ts`) applies this same rule to its 1.91:1
-    // shape; it is not shared because that module serves the preview
-    // generator (`scripts/make-og-previews.mjs`), and this one is drawn in the
+    // Wider than the screen: keep the view's full height and fill the sides.
+    // The social card's `cardBounds` (`ogView.ts`) applies the same rule for
+    // its 1.91:1 shape; it is not shared because that module serves the
+    // preview generator (`scripts/make-og-previews.mjs`) and this runs in the
     // browser.
     const halfWidth = ((BASE_HEIGHT / scale) * shape) / 2;
 
@@ -173,8 +136,7 @@ export function exportFrame(
     };
   }
 
-  // Taller than the screen: the view's full width is kept and the room goes
-  // above and below it.
+  // Taller than the screen: keep the full width and add plane above and below.
   const halfHeight = BASE_WIDTH / scale / 2 / shape;
 
   return {
@@ -186,19 +148,9 @@ export function exportFrame(
 }
 
 /**
- * The name a wallpaper is saved under: the name the view is saved under, with
- * the shape and the size marked before the extension, so a Desktop 3840 x 2160
- * and a Phone 1170 x 2532 of one view are told apart in a folder. The example
- * the feature names is `_16x9_3840x2160`.
- *
- * The screen shape's own saves keep the names they have always had
- * (`exportFileName`); this is for the shapes that are not the screen.
- *
- * @param name - The name for the view, from `downloadFileName`
- * @param shape - The shape being saved
- * @param width - Width of the picture in pixels
- * @param height - Height of the picture in pixels
- * @returns The filename for the wallpaper
+ * The name a wallpaper saves under: the view's name with the shape and size
+ * marked before the extension, e.g. `_16x9_3840x2160`, so sizes of one view
+ * are told apart. The screen keeps its old names (`exportFileName`).
  */
 export function wallpaperFileName(
   name: string,
