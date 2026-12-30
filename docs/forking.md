@@ -76,8 +76,8 @@ disagrees with the params file.
 
 The app and its tests, the container contract, and the shape of the workflows
 and the Pulumi program: a fork changes values, not the release machinery. The
-scripts a release runs are a pinned copy of the deploy library's own and are
-not edited in a fork (`deploy/README.md`).
+release runs the `release` program from the runner image, and this repository
+holds no copy of it (`deploy/README.md`).
 
 ## Settings on the code host
 
