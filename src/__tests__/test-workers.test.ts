@@ -13,16 +13,14 @@ async function loadConfig(): Promise<{
   return (await import(url)).default;
 }
 
-describe("the unit test worker pool", () => {
+describe("the unit test run", () => {
   it("caps each run at 2 workers on the 4-core runner shared by two jobs", async () => {
     const config = await loadConfig();
 
     expect(config.test?.maxWorkers).toBe(2);
   });
-});
 
-describe("the unit test per-test line", () => {
-  it("sets the per-test timeout to 2500 ms", async () => {
+  it("sets testTimeout to 2.5 s", async () => {
     const config = await loadConfig();
 
     expect(config.test?.testTimeout).toBe(2500);
