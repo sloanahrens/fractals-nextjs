@@ -16,6 +16,7 @@ import {
   BLOCKED_WORD_RULE,
   DefaultRules,
   EMAIL_RULE,
+  type FileSystem,
   HOME_PATH_RULE,
   HashLine,
   HashWord,
@@ -23,8 +24,10 @@ import {
   LoadBlocked,
   MASKED_WORD,
   Scan,
+  ValidateAllow,
   findRepoRoot,
   memoryFileSystem,
+  nodeFileSystem,
 } from "./hygiene";
 
 /** Joins word pieces, so a planted word is not spelled in the source. */
@@ -278,5 +281,63 @@ describe("hygiene", () => {
 
     expect(first).toEqual(expected);
     expect(second).toEqual(first);
+  });
+
+  it("judges a binary from its head without a full read", () => {
+    const base = memoryFileSystem({ "b.bin": Buffer.from("a\0b", "utf8") });
+    const calls: string[] = [];
+    const fsys: FileSystem = {
+      readFile: (p) => (calls.push("readFile:" + p), base.readFile(p)),
+      readHead: (p, n) => (calls.push("readHead:" + p), base.readHead(p, n)),
+    };
+    const row: AllowEntry = { path: "b.bin", rule: BINARY_FILE_RULE, lineHash: "", reason: "r" };
+    expect(Scan(fsys, ["b.bin"], DefaultRules(), new Set())).toEqual([
+      { path: "b.bin", line: 1, rule: BINARY_FILE_RULE },
+    ]);
+    expect(() => ValidateAllow([row], fsys, ["b.bin"], DefaultRules(), new Set())).not.toThrow();
+    expect(calls).toEqual(Array(2).fill("readHead:b.bin"));
+  });
+
+  it("treats a NUL after the head as a binary file", () => {
+    const bytes = Buffer.alloc(8200, 0x61);
+    bytes[8196] = 0;
+    const fsys = memoryFileSystem({ "late.bin": bytes });
+    expect(Scan(fsys, ["late.bin"], DefaultRules(), new Set())).toEqual([
+      { path: "late.bin", line: 1, rule: BINARY_FILE_RULE },
+    ]);
+  });
+
+  it("reports a blocked word on a line after the head", () => {
+    const word = plantedWord();
+    const fsys = memoryFileSystem({ "late.txt": "x".repeat(8192) + "\n" + word });
+    expect(
+      Scan(fsys, ["late.txt"], DefaultRules(), new Set([HashWord(word)])),
+    ).toEqual([{ path: "late.txt", line: 2, rule: BLOCKED_WORD_RULE }]);
+  });
+
+  it("reads the first bytes of a longer file and all of a shorter one", () => {
+    const sandbox = mkdtempSync(join(tmpdir(), "hygiene-head-"));
+    try {
+      writeFileSync(join(sandbox, "long.txt"), "abcdefghij");
+      writeFileSync(join(sandbox, "short.txt"), "abc");
+      const fsys = nodeFileSystem(sandbox);
+      expect(fsys.readHead("long.txt", 4).toString("utf8")).toBe("abcd");
+      expect(fsys.readHead("short.txt", 4).toString("utf8")).toBe("abc");
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
+  });
+
+  it("names the masked path when reading the head fails", () => {
+    const word = plantedWord();
+    const notes = "docs/" + word + "-notes.md";
+    const fsys: FileSystem = {
+      readFile: () => Buffer.from("clean\n", "utf8"),
+      readHead: () => { throw new Error("head read failed"); },
+    };
+    const message = thrownMessage(() =>
+      Scan(fsys, [notes], DefaultRules(), new Set([HashWord(word)])),
+    );
+    expect(message).toBe("cannot read a tracked file: docs/" + MASKED_WORD + "-notes.md");
   });
 });
