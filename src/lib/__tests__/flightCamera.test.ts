@@ -45,6 +45,31 @@ describe("cameraAt", () => {
     }
   });
 
+  it.each([0.7, 0.85])("places the next picture on the same canvas points at t=%s", (t) => {
+    const camera = cameraAt(FROM, TO, t, WIDTH, HEIGHT);
+    const tx = ((TO.centerX - W1 / 2 - (FROM.centerX - W0 / 2)) * WIDTH) / W0;
+    const ty = ((TO.centerY - H1 / 2 - (FROM.centerY - H0 / 2)) * HEIGHT) / H0;
+    const tw = (W1 * WIDTH) / W0;
+    const th = (H1 * HEIGHT) / H0;
+    for (const u of [0, 1]) {
+      for (const v of [0, 1]) {
+        const x = ((tx + u * tw - camera.sx) * WIDTH) / camera.sw;
+        const y = ((ty + v * th - camera.sy) * HEIGHT) / camera.sh;
+        expect(camera.dx + u * camera.dw).toBeCloseTo(x, 6);
+        expect(camera.dy + v * camera.dh).toBeCloseTo(y, 6);
+      }
+    }
+  });
+
+  it("draws the next picture over the whole canvas at t=1 and without zoom", () => {
+    for (const camera of [cameraAt(FROM, TO, 1, WIDTH, HEIGHT), cameraAt(FROM, FROM, 0.5, WIDTH, HEIGHT)]) {
+      expect(camera.dx).toBeCloseTo(0, 6);
+      expect(camera.dy).toBeCloseTo(0, 6);
+      expect(camera.dw).toBeCloseTo(WIDTH, 6);
+      expect(camera.dh).toBeCloseTo(HEIGHT, 6);
+    }
+  });
+
   it("blends in from 0.7 to 1 and clamps t", () => {
     expect(cameraAt(FROM, TO, -0.5, WIDTH, HEIGHT)).toEqual(cameraAt(FROM, TO, 0, WIDTH, HEIGHT));
     expect(cameraAt(FROM, TO, 1.5, WIDTH, HEIGHT)).toEqual(cameraAt(FROM, TO, 1, WIDTH, HEIGHT));

@@ -1,14 +1,22 @@
 /** The camera move between two key frames of a flight: a pure function mapping
- * a time to the part of the last picture to show and the weight of the next. */
+ * a time to the part of the last picture to show, where the next picture is
+ * drawn on the canvas, and the weight of the next. It also places the next
+ * picture over the same points of the last one, because a fade between
+ * misaligned pictures shows as a blur. */
 import { BASE_HEIGHT, BASE_WIDTH } from "./mandelbrot";
 import type { WanderView } from "./wander";
 
-/** The part of the source picture to show, in its pixels, and the blend weight. */
+/** The part of the source picture to show, in its pixels, where the next
+ * picture is drawn on the canvas, in canvas pixels, and the blend weight. */
 export interface FlightCamera {
   sx: number;
   sy: number;
   sw: number;
   sh: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
   blend: number;
 }
 
@@ -53,7 +61,9 @@ export function cameraAt(
   if (!inside) throw new RangeError("the target view must lie inside the source view");
 
   const blend = Math.min(1, Math.max(0, (time - BLEND_START) / (1 - BLEND_START)));
-  if (from.zoom === to.zoom) return { sx: 0, sy: 0, sw: width, sh: height, blend };
+  if (from.zoom === to.zoom) {
+    return { sx: 0, sy: 0, sw: width, sh: height, dx: 0, dy: 0, dw: width, dh: height, blend };
+  }
 
   const k = Math.exp(time * Math.log(from.zoom / to.zoom));
   const sw = width * k;
@@ -62,6 +72,15 @@ export function cameraAt(
   const anchorY = (0.5 + (to.centerY - from.centerY) / (h0 - h1)) * height;
   const sx = Math.min(Math.max(anchorX * (1 - k), 0), width - sw);
   const sy = Math.min(Math.max(anchorY * (1 - k), 0), height - sh);
+  // The rectangle of `to` in `from`'s pixels, then its place in the crop shown.
+  const tx = ((to.centerX - w1 / 2 - (from.centerX - w0 / 2)) * width) / w0;
+  const ty = ((to.centerY - h1 / 2 - (from.centerY - h0 / 2)) * height) / h0;
+  const tw = (w1 * width) / w0;
+  const th = (h1 * height) / h0;
+  const dx = ((tx - sx) * width) / sw;
+  const dy = ((ty - sy) * height) / sh;
+  const dw = (tw * width) / sw;
+  const dh = (th * height) / sh;
 
-  return { sx, sy, sw, sh, blend };
+  return { sx, sy, sw, sh, dx, dy, dw, dh, blend };
 }
