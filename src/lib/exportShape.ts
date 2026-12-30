@@ -7,9 +7,9 @@
  *
  * A shape's frame is the screen view at the shape's aspect with the whole view
  * inside it, the extra plane going to the sides (wider than 4:3) or above and
- * below (taller), never cropped. Pixels are square: the published size's own
- * pixels decide the frame, since shapes are rounded (1170 x 2532 is 9:19.48,
- * not 9:19.5).
+ * below (taller), never cropped so nothing the visitor was looking at is cut
+ * off. Pixels are square: the published size's own pixels decide the frame,
+ * since shapes are rounded (1170 x 2532 is 9:19.48, not 9:19.5).
  */
 
 import type { FractalBounds } from "../types/fractal";
@@ -46,11 +46,16 @@ export interface ExportShape {
   slug: string;
   /** The shape's nominal aspect, e.g. 16/9; published sizes round it. */
   aspect: number;
-  /** The sizes offered, smallest first; the screen's come from `exportSize.ts`. */
+  /**
+   * The sizes offered, smallest first; the screen's come from `exportSize.ts`.
+   */
   sizes: WallpaperSize[];
 }
 
-/** The shapes in Shape select order: the screen first, which the control opens on. */
+/**
+ * The shapes in Shape select order: the screen first, which the control opens
+ * on.
+ */
 export const EXPORT_SHAPES: readonly ExportShape[] = [
   {
     id: SCREEN_SHAPE_ID,
@@ -103,9 +108,9 @@ export function exportShapeFor(id: string): ExportShape {
 /**
  * The region of the plane a picture at `aspect` draws: the view's centre,
  * always containing the screen's 4:3 view (wider keeps the height and widens,
- * taller keeps the width and heightens). Non-finite or non-positive zoom and
- * aspect fall back to the screen's own, so no NaN or infinity reaches the
- * renderer.
+ * taller keeps the width and heightens). A non-finite or non-positive zoom
+ * falls back to 1 (`MIN_ZOOM`) and a bad aspect to the screen's, so no NaN or
+ * infinity reaches the renderer.
  */
 export function exportFrame(
   centerX: number,

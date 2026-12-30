@@ -45,10 +45,11 @@ export function cycleSpeedFor(id: string): CycleSpeed {
 }
 
 /**
- * The least time between two repaints: twenty a second (50 ms). Frames arrive
- * about sixty times a second and a large-canvas repaint takes tens of
- * milliseconds; advancing by elapsed time means skipping frames only makes
- * the motion choppier.
+ * The least time between two repaints: twenty a second (50 ms). The gap exists
+ * because painting every frame asks for more than the browser can finish:
+ * frames arrive about sixty times a second and a large-canvas repaint takes
+ * tens of milliseconds. Advancing by elapsed time means skipping frames only
+ * makes the motion choppier.
  */
 export const CYCLE_MIN_PAINT_GAP_MS = 50;
 
@@ -115,8 +116,9 @@ export interface CycleConditions {
 /**
  * Whether the animation must hold where it is: hidden tab, an in-flight render
  * with no counts, a gesture or dragged slider the visitor is driving, the Help
- * overlay, a Tour crossfade, or reduced motion. The hold is a pause, not a
- * stop, so resuming costs no part of the loop.
+ * overlay, a Tour crossfade, or reduced motion. A gesture or dragged slider
+ * holds because two things painting the same canvas fight. The hold is a
+ * pause, not a stop, so resuming costs no part of the loop.
  */
 export function cyclePaused(conditions: CycleConditions): boolean {
   return (

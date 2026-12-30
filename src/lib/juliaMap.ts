@@ -5,13 +5,12 @@ import { calculateZoomBounds } from "./mandelbrot";
  * The Julia map: the Mandelbrot set drawn small, as the chart of Julia
  * constants.
  *
- * A Julia constant is any point of the plane, so the inset's frame is the
- * app's base 4 by 3 view centred on the origin — x -2 to 2 by y -1.5 to 1.5,
- * exactly the box a custom constant may name (each part within 2, see
- * `./julia`). Every point of the inset is then a valid constant, and the far
- * left edge names -2, where the set's left tip sits. This module is the
- * inset-to-plane mapping and its inverse, plus the constants the component
- * draws and steps by; nothing touches the DOM.
+ * A custom constant may name any point with each part within 2 (see
+ * `./julia`), and the frame is that box — the app's base 4 by 3 view, x -2 to
+ * 2 by y -1.5 to 1.5 — not centred on the set, so every point of the inset is
+ * a constant the app accepts. The far left edge names -2, where the set's
+ * left tip sits. This module is the inset-to-plane mapping and its inverse,
+ * plus the constants the component draws and steps by; nothing touches the DOM.
  */
 
 /** Width of the inset in pixels. */
@@ -50,9 +49,10 @@ export function juliaMapBounds(): FractalBounds {
 
 /**
  * How far along one axis a pixel sits, as 0..1 of that axis. A pixel outside
- * the inset is held to the nearer edge, as is a ring for a constant the map
- * cannot show. A non-positive extent or non-finite value reads as the start,
- * so no NaN reaches a constant's name.
+ * the inset is held to the nearer edge, not dropped, so a drag that runs off
+ * the inset keeps picking the edge's point; a ring for a constant the map
+ * cannot show sits there too. A non-positive extent or non-finite value
+ * reads as the start, so no NaN reaches a constant's name.
  */
 function axisFraction(value: number, extent: number): number {
   if (!(extent > 0) || !Number.isFinite(value)) return 0;
