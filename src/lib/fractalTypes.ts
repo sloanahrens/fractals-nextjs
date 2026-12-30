@@ -38,10 +38,7 @@ import { sineSquaredKind } from "./sineSquared";
 import { sineZKind } from "./sineZ";
 import { tricornKind } from "./tricorn";
 
-/**
- * A fractal the explorer offers, as the picker shows it: the id the rest of
- * the app switches on, and the label next to it.
- */
+/** A fractal the picker offers: its id and the label beside it. */
 export interface FractalType {
   /** Identifier the picker selects and the renderer resolves */
   id: string;
@@ -49,10 +46,7 @@ export interface FractalType {
   label: string;
 }
 
-/**
- * The fractals the picker offers, in the order it lists them. The first is the
- * one the explorer opens on.
- */
+/** The fractals the picker offers, in list order; the first is the opening view. */
 export const FRACTAL_TYPES: readonly FractalType[] = [
   { id: "mandelbrot", label: "Mandelbrot" },
   { id: "julia", label: "Julia" },
@@ -61,21 +55,17 @@ export const FRACTAL_TYPES: readonly FractalType[] = [
   { id: "multibrot", label: "Multibrot" },
   { id: "newton", label: "Newton" },
   { id: "celtic", label: "Celtic" },
-  // The one label that is shortened, on purpose: "Perpendicular Ship" is the
-  // longest name here, and the full names overflow the switcher's row on a
-  // phone, where the row is capped at the picture's width and scrolls
-  // sideways. "Perp. Ship" keeps the row readable there, and the id and every
-  // other name the app says (the Math card's title, a link's line, the Help
-  // row) are spelled in full.
+  // Shortened on purpose: the switcher's row is capped at the picture's width
+  // on a phone and scrolls sideways. The id and every other name the app says
+  // (Math card title, link line, Help row) are spelled in full.
   { id: "perpendicular-ship", label: "Perp. Ship" },
   { id: "magnet", label: "Magnet" },
   { id: "phoenix", label: "Phoenix" },
   { id: "nova", label: "Nova" },
   { id: "sine", label: "Sine" },
   { id: "cosine", label: "Cosine" },
-  // Shortened like "Perp. Ship": the switcher's row is capped at the picture's
-  // width on a phone, where "Sine of z squared" would overflow it. The full
-  // name is what the Math card's title and a link's line say.
+  // Shortened like "Perp. Ship" for the same phone row; the Math card's title
+  // and a link's line say the full name.
   { id: "sin-z-squared", label: "Sin z²" },
   { id: "sine-plus-z", label: "Sin z+z" },
 ];
@@ -90,9 +80,8 @@ export interface FractalVariantOption {
 
 /**
  * The one setting a fractal takes beyond its view -- a constant, power,
- * polynomial or type. The switcher's second row and the Settings select are
- * both drawn from this, so a fractal that takes a setting needs a descriptor
- * and no new controls.
+ * polynomial or type; the switcher's second row and the Settings select both
+ * draw from it.
  */
 export interface FractalVariants {
   /** What the setting is called, as the row's caption and the select's label */
@@ -112,8 +101,7 @@ const JULIA_VARIANTS: FractalVariants = {
   allowsCustom: true,
 };
 
-// The power is written as the plain digit in a link and in storage, and the
-// chip shows the formula's term, so "z^4" is what a visitor sees for "4".
+// The power is a plain digit in a link and in storage; the chip shows "z^4".
 const MULTIBROT_VARIANTS: FractalVariants = {
   label: "Power",
   options: MULTIBROT_POWERS.map((power) => ({
@@ -123,9 +111,8 @@ const MULTIBROT_VARIANTS: FractalVariants = {
   allowsCustom: false,
 };
 
-// The magnetic type is written as the plain digit in a link and in storage, so
-// "1" is what a link carries; the chip shows "Type I", which is what a visitor
-// sees, because a bare "1" says nothing about what it chooses between.
+// The type is a plain digit in a link and in storage ("1"); the chip shows
+// "Type I", because a bare "1" says nothing about what it chooses between.
 const MAGNET_VARIANTS: FractalVariants = {
   label: "Type",
   options: MAGNET_TYPES.map((type) => ({
@@ -135,9 +122,8 @@ const MAGNET_VARIANTS: FractalVariants = {
   allowsCustom: false,
 };
 
-// The id is the power's own digit in a link and in storage ("3", "4", "5"), or
-// "cycle" for the polynomial with no such digit; the chip shows the equation,
-// which is what a visitor is choosing between.
+// The id is the power's digit in a link and storage ("3", "4", "5"), or
+// "cycle"; the chip shows the equation visitors choose between.
 const NEWTON_VARIANTS: FractalVariants = {
   label: "Polynomial",
   options: NEWTON_POLYNOMIALS.map((polynomial) => ({
@@ -147,11 +133,9 @@ const NEWTON_VARIANTS: FractalVariants = {
   allowsCustom: false,
 };
 
-// The Phoenix constant is written as its name in a link and in storage, as a
-// Julia constant is, and the chip shows the same name. There is no Custom
-// choice: the constant is two numbers of different kinds (c, which is added,
-// and p, which weighs the point before the last), so there is no map to pick
-// them from the way the Julia map picks a point.
+// The constant is its name in a link, storage and chip, as a Julia constant
+// is. No Custom choice: c and p are two numbers of different kinds, so no map
+// picks them as the Julia map picks a point.
 const PHOENIX_VARIANTS: FractalVariants = {
   label: "Phoenix constant",
   options: PHOENIX_CONSTANTS.map((entry) => ({
@@ -164,7 +148,7 @@ const PHOENIX_VARIANTS: FractalVariants = {
 /**
  * The setting a fractal takes, or null for a fractal that takes none.
  * @param fractalId - Id of the fractal
- * @returns Its variant descriptor; null for every fractal but Julia, the Multibrot, the Newton fractal, the Magnet and the Phoenix, and for any id this build does not know
+ * @returns Its variant descriptor; null for every fractal but Julia, the Multibrot, Newton, the Magnet and the Phoenix, and for any unknown id
  */
 export function fractalVariants(fractalId: string): FractalVariants | null {
   if (fractalId === "julia") return JULIA_VARIANTS;
@@ -187,9 +171,8 @@ export function defaultVariant(fractalId: string): string {
 }
 
 /**
- * Whether a value is one this fractal can be drawn with: a named choice, or for
- * a fractal that allows it, a readable custom one. False for every value of a
- * fractal with no variant.
+ * Whether a value is one this fractal can be drawn with: a named choice, or
+ * for a fractal that allows it a readable custom one.
  * @param fractalId - Id of the fractal
  * @param value - A variant value from a link, a saved view or the page
  * @returns True when the value is a variant of that fractal
@@ -213,10 +196,8 @@ export function isVariantValue(
  *
  * The page keeps one variant string across a change of fractal, so a visit from
  * Julia to the Multibrot would otherwise leave a constant's name where a power
- * belongs. A value the fractal can be drawn with stays; a fractal that takes a
- * setting but cannot use the value gets its default; a fractal that takes none
- * leaves the value as it was, so Julia -> Mandelbrot -> Julia keeps the
- * constant.
+ * belongs. A usable value stays; a fractal with a setting gets its default; a
+ * fractal with none keeps the value (Julia -> Mandelbrot -> Julia keeps it).
  * @param fractalId - Id of the fractal the page is going to
  * @param variant - The variant the page holds
  * @returns The variant to hold for that fractal
@@ -244,15 +225,9 @@ export function isCustomVariant(fractalId: string, value: string): boolean {
 }
 
 /**
- * The formula a picker choice draws.
- *
- * The picker names a fractal and the renderer wants a {@link FractalKind}. A
- * plain kind -- the Mandelbrot set, the Burning Ship, the Perpendicular Ship,
- * the Tricorn, the Celtic set, Nova or the Sine set -- is the same thing. Julia is a family
- * rather than a picture, so the choice carries a constant as well -- one of the
- * named ones, or a custom spelling of any other point -- and the Multibrot,
- * Newton, the Magnet and the Phoenix are families of their own setting. A value
- * a family cannot read falls back to its first option, never to a blank canvas.
+ * The formula a picker choice draws. A plain kind is itself; Julia carries a
+ * constant (named or custom), and the Multibrot, Newton, the Magnet and the
+ * Phoenix a setting; an unreadable value falls back to the first option.
  * @param typeId - Id of the fractal the picker selected
  * @param variant - Name of the Julia constant, the Multibrot power, the Newton polynomial, the Magnet type or the Phoenix constant; ignored for any other fractal
  * @returns The kind to draw
@@ -314,15 +289,11 @@ export function defaultViewFor(typeId: string): FractalDefaultView {
     return { centerX: -0.45, centerY: -0.5, zoom: 1 };
   }
 
-  // The Tricorn's three arms point to -2 and to 1 +- 1.73i, the left tip turned
-  // by 120 degrees each way, so the set maps onto itself about the origin and
-  // the origin frames all three arms alike. Zoom 1 is the widest view the
-  // explorer has (4 by 3, x from -2 to 2, y from -1.5 to 1.5): the left arm and
-  // the body are whole and the other two arms run off the top and bottom edges,
-  // losing the last 0.23 of their thin tips. Chosen from renders at 400x300 of
-  // (0, 0) and (-0.25, 0), both at zoom 1: the second moved the left tip off
-  // the frame's edge and no more of the others in, at the cost of the symmetry,
-  // so the centre stays on the origin.
+  // The Tricorn's arms point to -2 and 1 +- 1.73i (120 degrees apart), so the
+  // origin frames all three alike. Zoom 1 (the explorer's widest, 4 by 3) keeps
+  // the left arm and body whole, cutting 0.23 of the other arms' tips; renders
+  // at 400x300 of (0, 0) and (-0.25, 0) favored the origin: the second moved
+  // the left tip off the frame's edge and no more of the others in.
   if (typeId === "tricorn") return { centerX: 0, centerY: 0, zoom: 1 };
 
   // The Multibrot sets are symmetric about the origin by a turn of 360/(d-1)
@@ -339,30 +310,22 @@ export function defaultViewFor(typeId: string): FractalDefaultView {
   // leave z^3's top bulb only 0.04 from the frame's edge.
   if (typeId === "multibrot") return { centerX: 0, centerY: 0, zoom: 1 };
 
-  // Newton's method on z^3 - 1 has no set to frame: every point of the plane
-  // but the boundary belongs to one of three basins, so the frame is chosen to
-  // show all three. The map commutes with a turn of 120 degrees about the
-  // origin (the roots 1 and -0.5 +- 0.866i are turned onto each other), the
-  // three basins meet at the origin and the boundary runs out from it along
-  // the rays at 60, 180 and 300 degrees, so the origin is the centre that
-  // treats them alike, and zoom 1 (x -2..2, y -1.5..1.5) is the widest view the
-  // explorer has. Measured on a 400x300 grid at a cap of 100, whole counts, the
-  // frame is 40% / 30% / 30% basin of the root 1, of -0.5 + 0.866i and of
-  // -0.5 - 0.866i (the frame is wider than it is tall, so the root on the axis
-  // gets the larger share), none left unsettled, and each root and its dark
-  // centre is inside it with a margin of at least 0.6 to the nearest edge.
-  // Drawn at 400x300 in all five schemes, the origin junction reads as a
-  // pinwheel of three colours with bulbs strung along the three boundaries
-  // (newton.test.ts holds the three colour families for every scheme).
+  // Newton's method on z^3 - 1 has no set to frame, only three basins meeting
+  // at the origin whose boundaries run out along 60, 180 and 300 degrees; the
+  // map commutes with a 120-degree turn (roots 1 and -0.5 +- 0.866i), so the
+  // origin is the centre that treats them alike, and zoom 1 (x -2..2, y -1.5..1.5)
+  // is the widest view. On a 400x300 grid at a cap of 100 it is 40% / 30% / 30%
+  // basin of roots 1, -0.5 + 0.866i and -0.5 - 0.866i (the frame is wider than
+  // tall, so the root on the axis gets the larger share), none unsettled, each
+  // root and its dark centre 0.6 or more from an edge and each basin a colour
+  // family in all five schemes (newton.test.ts).
   if (typeId === "newton") return { centerX: 0, centerY: 0, zoom: 1 };
 
-  // The Celtic set is the Mandelbrot set's on the real axis, so it runs from
-  // the thin spike at -2 to the nose at 0.33, and it is mirrored about that
-  // axis. Measured with a 0.004 grid and a cap of 400 it spans x -1.78..0.33
-  // (the spike's last stretch is thinner than the grid) by y -1.55..1.55, so
-  // the body's top and bottom run a little past zoom 1's 1.5, which is the
-  // widest view there is. Centring on the middle of the real extent, -0.8,
-  // leaves the spike and the nose both inside with 0.8 to spare each side.
+  // The Celtic set is Mandelbrot's on the real axis, from the thin spike at -2
+  // to the nose at 0.33, mirrored about that axis. On a 0.004 grid at a cap of
+  // 400 it spans x -1.78..0.33 (the spike's last stretch is thinner than the
+  // grid) by y -1.55..1.55, a little past zoom 1's 1.5, the widest view there
+  // is; centring on -0.8, the middle of the real extent, leaves 0.8 either side.
   if (typeId === "celtic") return { centerX: -0.8, centerY: 0, zoom: 1 };
 
   // The Perpendicular Ship is mirrored about the real axis, and its masts
@@ -464,13 +427,12 @@ export function defaultViewFor(typeId: string): FractalDefaultView {
   // are taller than they are wide, so the frame's height is what bounds them.
   if (typeId === "phoenix") return { centerX: 0, centerY: 0, zoom: 1 };
 
-  // The Nova set is the c whose orbit does not settle quickly, and the picture
-  // is that set and the bands round it. Measured with a 0.01 grid at a cap of
-  // 300 (points that never settle or take 60 steps or more; the plane beyond
-  // settles in about 35) it spans x -1.49..0.36 by y -0.59..0.59, so its middle
-  // is about -0.55. Zoom 1.5 (x -1.88..0.78, y -1..1) holds all of it with
-  // 0.4 clear above and below and the arc's tips and the filament's end well
-  // inside; zoom 1 would show the same set a third smaller.
+  // The Nova set is the c whose orbit does not settle quickly. On a 0.01 grid
+  // at a cap of 300 (points that never settle or take 60 steps or more; the
+  // plane beyond settles in about 35) it spans x -1.49..0.36 by y -0.59..0.59,
+  // so its middle is about -0.55. Zoom 1.5 holds all of it with 0.4 clear
+  // above and below and the arc's tips and filament's end well inside; zoom 1
+  // would show the same set a third smaller.
   if (typeId === "nova") return { centerX: -0.55, centerY: 0, zoom: 1.5 };
 
   return { centerX: -0.75, centerY: 0, zoom: 1 };

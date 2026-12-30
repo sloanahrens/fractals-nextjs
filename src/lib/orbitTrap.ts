@@ -1,27 +1,19 @@
 /**
  * Orbit traps: colouring a pixel by how close its orbit comes to a fixed shape
- * instead of by how long the orbit took to escape.
+ * instead of by escape time.
  *
- * The three shapes live in the plane the orbit moves in (`z`), never in the
- * picture's coordinates, so for the Mandelbrot family a trap does not move when
- * the view pans or zooms: it is a property of the colouring. Their placement is
- * fixed, and was chosen so that none passes through an attractor of any
- * fractal in the picker (a trap through an attractor makes every orbit that
- * settles there read distance near 0, and a whole basin goes one flat colour):
- * see docs/design/orbit-traps.md, item 3, for the measurements.
+ * The shapes live in the plane the orbit moves in (`z`), never the picture's
+ * coordinates, so a Mandelbrot trap does not move with the view. Their
+ * placement passes through no attractor of any fractal in the picker (a trap
+ * through one makes a whole basin one flat colour); see
+ * docs/design/orbit-traps.md, item 3, for the measurements.
  *
- * A pixel's distance is the least distance from the shape to any point the
- * orbit **lands on**: `z_1`, `z_2`, ... to the last. The point the orbit
- * starts from is not counted. A Mandelbrot orbit starts at 0, where a trap near
- * the origin would read 0 for every pixel; and a Julia, Newton or Phoenix orbit
- * starts at the pixel itself, so counting it would add a plain gradient of the
- * pixel's own position to every picture.
- *
- * The distance goes to the palette through {@link trapPosition}, a saturating
- * curve of the distance alone, so a trap picture does not depend on the
- * iteration cap: the cap changes only how many steps the minimum is taken over.
- *
- * Nothing here touches the DOM, `window` or any Node module.
+ * A pixel's distance is the least to any point the orbit **lands on** (`z_1`,
+ * `z_2`, ...), not the start (a Mandelbrot orbit starts at 0; Julia, Newton
+ * and Phoenix orbits start at the pixel, which would add a plain gradient).
+ * The distance reaches the palette through {@link trapPosition}, so a trap
+ * picture does not depend on the iteration cap. Nothing here touches the DOM,
+ * `window` or Node.
  */
 
 import type { ComplexNumber, FractalKind, TrapShape } from "../types/fractal";
@@ -42,28 +34,25 @@ export const TRAP_CIRCLE_CENTRE: ComplexNumber = { real: 0, imaginary: 0 };
 export const TRAP_CIRCLE_RADIUS = 0.5;
 
 /**
- * The distance that lands mid-palette, in `t = d / (d + K)`. Close to the
- * median distance of the three traps over the eleven fractals (0.1 to 2.2, most
- * of them 0.4 to 1.4); 0.5 gave the least share of one colour of 0.5, 1 and 2.
+ * The distance that lands mid-palette, in `t = d / (d + K)`: near the median
+ * of the three traps over the eleven fractals (0.1 to 2.2, most 0.4 to 1.4).
+ * Of 0.5, 1 and 2, 0.5 gave the least share of one colour.
  */
 export const TRAP_K = 0.5;
 
 /**
- * The ends of the palette a trap picture may use. A distance of exactly 0 is
- * common (any orbit of a real `c` lands on the real axis), and the rainbow
- * scheme paints its hue-360 end black, which Reverse would send a 0 to: held
- * inside this band, `1 - t` and any Shift stay under 1, so no trap pixel is
- * black by accident.
+ * The ends of the palette a trap picture may use: a distance of 0 is common
+ * (any real c lands on the real axis), and the rainbow scheme paints hue 360
+ * black, which Reverse would send a 0 to; inside this band `1 - t` and any
+ * Shift stay under 1, so no trap pixel is black by accident.
  */
 export const TRAP_POSITION_MIN = 1e-6;
 export const TRAP_POSITION_MAX = 1 - 1e-6;
 
 /**
- * How near a point must come to one the orbit visited a power-of-two number of
- * steps ago for the orbit to count as having closed on a cycle (or a fixed
- * point), after which the running minimum cannot change. Much smaller than
- * anything a palette can show: the minimum it returns differs from the full
- * cap's by at most a few 1e-10.
+ * How near a point must come to one visited a power-of-two number of steps
+ * back to count as closed on a cycle, after which the minimum cannot change.
+ * Far below what a palette shows: the result differs from the cap's by <= 1e-10.
  */
 export const TRAP_CYCLE_TOLERANCE = 1e-12;
 
@@ -93,13 +82,10 @@ export function trapDistanceOf(shape: TrapShape, x: number, y: number): number {
 
 /**
  * A quantity that orders points as {@link trapDistanceOf} does, cheaper to
- * take: the point trap's is the squared distance (no square root in the loop),
- * the line's and the circle's are the distance itself. The kinds' loops keep
- * the least of these and hand it to {@link trapKeyToDistance} once at the end.
- *
- * Not a method on a shape object: a shape-polymorphic call in the innermost
- * loop of every pixel is what the design note measured to be 3 to 4 times
- * slower than this.
+ * take: the point trap's squared distance (no square root in the loop), the
+ * others' the distance itself. The kinds' loops keep the least of these and
+ * hand it to {@link trapKeyToDistance} once at the end. Not a shape object:
+ * a shape-polymorphic call in the innermost loop measured 3 to 4 times slower.
  */
 export function trapKey(shape: TrapShape, x: number, y: number): number {
   if (shape === "point") {
@@ -166,13 +152,10 @@ export function trapDistanceFor(
 
 /**
  * Where on the palette a distance sits: `d / (d + K)`, held to
- * {@link TRAP_POSITION_MIN}..{@link TRAP_POSITION_MAX}.
- *
- * Increasing, bounded for every distance a kind can produce (Nova's orbits may
- * reach 1e6 and Magnet's 100), and a function of the distance alone. An orbit
- * that never comes near has a large minimum and sits at the palette's far end,
- * with no special case; a distance that is not a finite number (nothing to
- * measure) is put there too, since `Infinity / Infinity` is NaN.
+ * {@link TRAP_POSITION_MIN}..{@link TRAP_POSITION_MAX}. Increasing, bounded
+ * for every distance a kind produces (Nova's orbits may reach 1e6, Magnet's
+ * 100), and a function of the distance alone; a never-near or non-finite
+ * distance sits at the far end, since `Infinity / Infinity` is NaN.
  *
  * @param distance - The least distance an orbit reached
  * @returns A palette position inside the band
