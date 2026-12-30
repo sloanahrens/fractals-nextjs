@@ -7,11 +7,11 @@ export const MAX_WANDER_INTERVAL_SECONDS = 120;
 
 /**
  * Every this-many-th step is a hop to a place from the catalogue instead of a
- * drift: with 4, a walk goes drift, drift, drift, hop. Any hop starts the count
- * again, a drift replaced because it landed on a blank picture included, so a
- * hop never follows another by the calendar.
+ * drift: with 12, a walk goes eleven drifts, then a hop. Any hop starts the
+ * count again, a drift replaced because it landed on a blank picture included,
+ * so a hop never follows another by the calendar.
  */
-export const WANDER_HOP_EVERY = 4;
+export const WANDER_HOP_EVERY = 12;
 
 // The countdown ticks once a second. The wait is measured in whole seconds, so
 // the status line reads a number the user recognises rather than a fraction.

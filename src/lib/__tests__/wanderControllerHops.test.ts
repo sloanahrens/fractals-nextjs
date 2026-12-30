@@ -25,21 +25,21 @@ function stepOnce(wander: WanderController) {
 }
 
 describe("WanderController hops", () => {
-  it("hops on every fourth step and drifts on the others", () => {
-    expect(WANDER_HOP_EVERY).toBe(4);
+  it("hops on every twelfth step and drifts on the others", () => {
+    expect(WANDER_HOP_EVERY).toBe(12);
 
     const kinds: boolean[] = [];
     const wander = new WanderController();
     wander.setStepHandler(({ hop }) => kinds.push(hop));
     wander.start();
 
-    for (let step = 0; step < 20; step += 1) stepOnce(wander);
+    for (let step = 0; step < 3 * WANDER_HOP_EVERY; step += 1) stepOnce(wander);
 
-    expect(kinds).toHaveLength(20);
+    expect(kinds).toHaveLength(3 * WANDER_HOP_EVERY);
     kinds.forEach((hop, index) => {
       expect(hop).toBe((index + 1) % WANDER_HOP_EVERY === 0);
     });
-    expect(kinds.filter(Boolean)).toHaveLength(5);
+    expect(kinds.filter(Boolean)).toHaveLength(3);
   });
 
   it("starts the count again when the mode is switched off and on", () => {
@@ -52,9 +52,9 @@ describe("WanderController hops", () => {
     stepOnce(wander);
     wander.stop();
     wander.start();
-    for (let step = 0; step < 4; step += 1) stepOnce(wander);
+    for (let step = 0; step < WANDER_HOP_EVERY; step += 1) stepOnce(wander);
 
-    expect(kinds).toEqual([false, false, false, false, false, true]);
+    expect(kinds).toEqual([...Array(WANDER_HOP_EVERY + 1).fill(false), true]);
   });
 
   it("leaves the count alone while the tab is hidden: a hold takes no step", () => {
@@ -67,11 +67,9 @@ describe("WanderController hops", () => {
     wander.setHidden(true);
     vi.advanceTimersByTime(10 * DEFAULT_MS);
     wander.setHidden(false);
-    stepOnce(wander);
-    stepOnce(wander);
-    stepOnce(wander);
+    for (let step = 0; step < WANDER_HOP_EVERY - 1; step += 1) stepOnce(wander);
 
-    expect(kinds).toEqual([false, false, false, true]);
+    expect(kinds).toEqual([...Array(WANDER_HOP_EVERY - 1).fill(false), true]);
   });
 
   describe("a drift that lands on a blank picture", () => {
@@ -101,16 +99,21 @@ describe("WanderController hops", () => {
       expect(kinds).toEqual([false, true]);
     });
 
-    it("counts as a hop, so the next scheduled hop is four steps on", () => {
+    it("counts as a hop, so the next scheduled hop is twelve steps on", () => {
       const { blank, kinds, wander } = blankWalk();
 
       stepOnce(wander);
       blank.now = true;
       wander.notifySettled();
       blank.now = false;
-      for (let step = 0; step < 4; step += 1) stepOnce(wander);
+      for (let step = 0; step < WANDER_HOP_EVERY; step += 1) stepOnce(wander);
 
-      expect(kinds).toEqual([false, true, false, false, false, true]);
+      expect(kinds).toEqual([
+        false,
+        true,
+        ...Array(WANDER_HOP_EVERY - 1).fill(false),
+        true,
+      ]);
     });
 
     it("is not looked at again after the hop it caused", () => {
@@ -141,7 +144,7 @@ describe("WanderController hops", () => {
       wander.setStepHandler(() => {});
       wander.start();
 
-      for (let step = 0; step < 4; step += 1) stepOnce(wander);
+      for (let step = 0; step < WANDER_HOP_EVERY; step += 1) stepOnce(wander);
       asked.mockClear();
       wander.notifySettled();
 
@@ -204,13 +207,13 @@ describe("WanderController hops", () => {
     const wander = new WanderController();
     wander.setStepHandler(steps);
     wander.start();
-    for (let step = 0; step < 3; step += 1) stepOnce(wander);
+    for (let step = 0; step < WANDER_HOP_EVERY - 1; step += 1) stepOnce(wander);
 
     wander.stop();
     vi.advanceTimersByTime(60 * SECOND);
 
-    // The fourth would have been a hop.
-    expect(steps).toHaveBeenCalledTimes(3);
+    // The twelfth would have been a hop.
+    expect(steps).toHaveBeenCalledTimes(WANDER_HOP_EVERY - 1);
   });
 
   it("is held while a tour plays, as it is while the tab is hidden", () => {
