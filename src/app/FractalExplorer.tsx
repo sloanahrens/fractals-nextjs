@@ -234,6 +234,18 @@ import { useWanderNudge } from "../components/ui/useWanderNudge";
 import { useFlight, type FlightSettings } from "../components/ui/useFlight";
 import { useIdleVisibility } from "../components/ui/useIdleVisibility";
 import { CHROME_FADE_MS } from "../lib/idleFade";
+import { DEFAULT_FLIGHT_SPEED, type FlightSpeed } from "../lib/flightPlayer";
+
+// The three flight speeds the Settings card offers, slowest first.
+const FLIGHT_SPEED_BUTTONS: { speed: FlightSpeed; label: string }[] = [
+  { speed: "slow", label: "Slow" },
+  { speed: "medium", label: "Medium" },
+  { speed: "fast", label: "Fast" },
+];
+const SPEED_BUTTON_CLASSES =
+  "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
+const SPEED_PRESSED = "bg-gray-900 text-white";
+const SPEED_RESTING = "bg-gray-100 text-gray-700 hover:bg-gray-200";
 
 // The four manual coordinate boxes. A field is present only once the user has
 // typed in it; while it is absent the box shows the current view.
@@ -537,7 +549,11 @@ export default function Home() {
   const [flying, setFlying] = useState(false);
   const wanderOnRef = useRef(false);
   const flightBrokenRef = useRef(false);
-  const flight = useFlight({ canvas: flightCanvasRef, onDone: handleFlightDone, onError: handleFlightError });
+  // The speed the next flight starts at and a running one moves to. Not kept between visits.
+  const [flightSpeed, setFlightSpeed] = useState<FlightSpeed>(DEFAULT_FLIGHT_SPEED);
+  // The page's mirror of `flightBrokenRef`, so the Settings card redraws when a flight falls back to stepping.
+  const [flightFallen, setFlightFallen] = useState(false);
+  const flight = useFlight({ canvas: flightCanvasRef, speed: flightSpeed, onDone: handleFlightDone, onError: handleFlightError });
 
   // Tour mode. `TourMode` owns the clock and the rules — when a tour starts,
   // when it hops, when it gives way — and this page owns what a hop does and
@@ -2283,6 +2299,7 @@ export default function Home() {
   function handleFlightError() {
     leaveFlight(flight.stop());
     flightBrokenRef.current = true;
+    setFlightFallen(true);
     if (wanderOnRef.current) wander.start();
   }
 
@@ -3079,6 +3096,7 @@ export default function Home() {
             on={wanderOn}
             countdown={wanderCountdown}
             rendering={isRendering}
+            flying={flying}
             onToggle={handleWanderChange}
             nudge={wanderNudge}
             hidden={tourPlaying || tourOverlayOpen}
@@ -3202,8 +3220,10 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Auto-wander: the view moves to a nearby interesting view every few
-            seconds. The clock and the step are the wander controller's. */}
+        {/* Auto-wander: the view flies on from place to place at the chosen
+            speed. With reduced motion, or once a flight has failed to draw, the
+            wander controller's clock steps it instead, and the seconds box and
+            countdown are the stepping's. */}
         <div className="bg-white p-6 rounded-lg shadow-lg">
           <h3 className="text-lg font-semibold mb-4">Auto-wander</h3>
           <div className="space-y-4">
@@ -3215,21 +3235,39 @@ export default function Home() {
             <p className="text-sm text-gray-600">
               The same switch is on the picture, at the bottom right.
             </p>
-            <Input
-              label="Seconds between steps"
-              value={wanderIntervalDraft ?? String(wanderInterval)}
-              type="number"
-              step="1"
-              min={MIN_WANDER_INTERVAL_SECONDS}
-              max={MAX_WANDER_INTERVAL_SECONDS}
-              onChange={handleWanderIntervalChange}
-            />
-            {wanderOn && (
-              <p className="text-sm text-gray-600">
-                {wanderCountdown === null
-                  ? "Waiting for the render to finish"
-                  : `Next step in about ${wanderCountdown} s`}
-              </p>
+            {!reducedMotion && !flightFallen ? (
+              <div role="group" aria-label="Flight speed" className="flex gap-2">
+                {FLIGHT_SPEED_BUTTONS.map(({ speed, label }) => (
+                  <button
+                    key={speed}
+                    type="button"
+                    aria-pressed={flightSpeed === speed}
+                    onClick={() => setFlightSpeed(speed)}
+                    className={`${SPEED_BUTTON_CLASSES} ${flightSpeed === speed ? SPEED_PRESSED : SPEED_RESTING}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                <Input
+                  label="Seconds between steps"
+                  value={wanderIntervalDraft ?? String(wanderInterval)}
+                  type="number"
+                  step="1"
+                  min={MIN_WANDER_INTERVAL_SECONDS}
+                  max={MAX_WANDER_INTERVAL_SECONDS}
+                  onChange={handleWanderIntervalChange}
+                />
+                {wanderOn && (
+                  <p className="text-sm text-gray-600">
+                    {wanderCountdown === null
+                      ? "Waiting for the render to finish"
+                      : `Next step in about ${wanderCountdown} s`}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>

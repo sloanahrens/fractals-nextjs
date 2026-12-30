@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Auto-wander flying on the page, with the flight hook mocked.
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlightSettings, UseFlightOptions } from "../components/ui/useFlight";
 import { FractalRenderer } from "../lib/fractalRenderer";
@@ -169,7 +169,6 @@ describe("the flight", () => {
     flightMock.handle.stop.mockReturnValue(LAST);
     renderPage();
     await settlePage();
-    fireEvent.change(screen.getByLabelText("Seconds between steps"), { target: { value: "1" } });
     fireEvent.click(autoWander());
     expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
 
@@ -177,10 +176,45 @@ describe("the flight", () => {
     await settlePage();
     expect(address().zoomLevel).toBeCloseTo(LAST.zoom);
     expect(overlay().style.opacity).toBe("0");
+    // The fallback brings back the seconds box the speeds replaced.
+    expect(screen.getByLabelText("Seconds between steps")).toBeTruthy();
     const before = window.location.hash;
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
     await settlePage();
     expect(window.location.hash).not.toBe(before);
     expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the flight's speed", () => {
+  it("shows three speeds with Medium pressed, and no seconds box, while motion is allowed", async () => {
+    renderPage();
+    await settlePage();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const speeds = screen.getByRole("group", { name: "Flight speed" });
+
+    expect(within(speeds).getAllByRole("button").map((button) => button.textContent)).toEqual(["Slow", "Medium", "Fast"]);
+    expect(within(speeds).getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Seconds between steps")).toBeNull();
+  });
+
+  it("starts a flight at Medium, and a Fast press reaches a flight under way", async () => {
+    renderPage();
+    await settlePage();
+    fireEvent.click(autoWander());
+    expect(options().speed).toBe("medium");
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const speeds = screen.getByRole("group", { name: "Flight speed" });
+    fireEvent.click(within(speeds).getByRole("button", { name: "Fast" }));
+    expect(within(speeds).getByRole("button", { name: "Fast" }).getAttribute("aria-pressed")).toBe("true");
+    expect(options().speed).toBe("fast");
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("the pill says Wandering with no countdown while the flight runs", async () => {
+    await turnWalkOn();
+
+    expect(autoWander().textContent).toBe("Wandering");
   });
 });

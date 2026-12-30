@@ -54,6 +54,12 @@ describe("wanderPillLabel", () => {
     ).toBe("Wandering");
   });
 
+  it("is plain Wandering while a flight is under way, even with a countdown running", () => {
+    expect(
+      wanderPillLabel({ on: true, countdown: 4, rendering: false, flying: true }).text,
+    ).toBe("Wandering");
+  });
+
   it("does not print a number that is not a countdown", () => {
     for (const countdown of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
       expect(

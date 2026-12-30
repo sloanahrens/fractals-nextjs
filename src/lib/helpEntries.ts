@@ -156,12 +156,17 @@ export const HELP_SECTIONS: HelpSection[] = [
       {
         keys: "Auto-wander",
         action:
-          "Press the Auto-wander pill at the bottom right of the picture, or tick Auto-wander in the Settings drawer, and the view moves every few seconds: three small steps nearby, then a hop to a place from the catalogue. The hops take turns through every fractal in every Look (Normal and the three orbit traps): each fractal is shown in each Look once before any pair comes round again, and a hop dissolves into the next place and Look rather than cutting. The small steps keep the fractal and the Look they are on. An orbit trap takes longer to draw, and the walk waits for the picture before it counts down. A step that lands on an empty picture hops at once. While it is on the pill says Wandering and counts the seconds to the next step; press it again to stop",
+          "Press the Auto-wander pill at the bottom right of the picture, or tick Auto-wander in the Settings drawer, and the view flies on by itself: a flight drifts through nearby views, then hops to a place from the catalogue and flies on from there. The hops take turns through every fractal in every Look (Normal and the three orbit traps): each fractal is shown in each Look once before any pair comes round again, and a hop dissolves into the next place and Look rather than cutting. An orbit trap takes longer to draw, and the flight waits for each frame to draw before it moves on. If a flight cannot draw, the walk falls back to stepping. While it is on the pill says Wandering; press it again to stop. With reduced motion the walk steps instead: every few seconds, three small steps nearby and then a hop, with the seconds to the next step on the pill",
+      },
+      {
+        keys: "Slow, Medium, Fast",
+        action:
+          "In Settings, under Auto-wander, with motion allowed: how fast a flight flies, Medium by default. Pressing one changes a flight already under way from its next move. The speed is not remembered between visits",
       },
       {
         keys: "Seconds between steps",
         action:
-          "How long Auto-wander waits between steps, from 1 to 120, 5 by default",
+          "In Settings, under Auto-wander, with reduced motion or after a flight cannot draw: how long Auto-wander waits between steps, from 1 to 120, 5 by default. With motion allowed the walk flies and this box is not shown",
       },
     ],
   },
