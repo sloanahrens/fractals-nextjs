@@ -1,19 +1,15 @@
 /**
  * Which picture a shared view previews as.
  *
- * A preview used to be drawn on demand by `/api/og`, an unauthenticated route
- * that renders a PNG per request; that is work any stranger can ask for, so
- * every picture a preview can name is now built ahead of time and served as a
- * static file. `scripts/make-og-previews.mjs` draws one 1200x630
+ * Previews are built ahead of time rather than drawn on demand by `/api/og`, an
+ * unauthenticated route that used to render a PNG per request: any stranger
+ * could ask for that work. `scripts/make-og-previews.mjs` draws one 1200x630
  * picture per catalogue place into `public/og/<place-id>.jpg`, and
- * {@link ogImageFor} names the one a view previews as: the picture of the
- * nearest place of the view's own fractal ({@link nearestPlace}), or the
- * application's own static card when a view has no place at all.
- *
- * The mapping is pure and deterministic — a view always previews as the same
- * picture, so a shared link's card is stable and a fetcher caches one image per
- * place — and it is the only rule behind both the path in the head and the
- * files the generator writes, so the two cannot name different places.
+ * {@link ogImageFor} names the nearest place of the view's fractal
+ * ({@link nearestPlace}), or the application's static card when there is no
+ * place. The mapping is pure and deterministic — a shared link's card is stable
+ * and a fetcher caches one image per place — and is the only rule behind both
+ * the head's path and the generator's files, so the two cannot disagree.
  */
 
 import { PLACES, nearestPlace, type PlaceView } from "./places";
@@ -26,19 +22,17 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
 /**
- * The most one pre-built picture may weigh. `scripts/make-og-previews.mjs`
- * draws each one at its `MAX_QUALITY` and steps the quality down only as far as
- * it must to fit this, so it is a budget every picture is made to meet rather
- * than a guard it is hoped to stay under; the committed pictures under
- * `public/og/` are held to it by `src/__tests__/og-previews.test.ts`.
+ * Most one pre-built picture may weigh. The generator draws each at
+ * `MAX_QUALITY` and steps the quality down only as far as it must to fit — a
+ * budget every picture meets, not a guard it hopes to stay under —
+ * and `src/__tests__/og-previews.test.ts` holds the committed pictures to it.
  */
 export const OG_IMAGE_MAX_BYTES = 200 * 1024;
 
 /**
  * The application's own card, `public/og-card-2.png`, for a page with no view
- * to preview (`scripts/make-og-card.mjs` draws it). The name carries a 2 so a
- * chat app that cached the old card fetches this one; a new card means a new
- * name and a new file here.
+ * (`scripts/make-og-card.mjs`). The `2` busts a chat app's cached old card; a
+ * new card means a new name and file.
  */
 export const CARD_PATH = "/og-card-2.png";
 
@@ -47,13 +41,9 @@ export const CARD_WIDTH = OG_IMAGE_WIDTH;
 export const CARD_HEIGHT = OG_IMAGE_HEIGHT;
 
 /**
- * The path a place's pre-built picture is served from.
- *
- * The one place the file name is spelled out: the generator writes
- * `public${ogImagePath(id)}` and the metadata names it, so a place and its
- * picture cannot be named differently.
- *
- * @param placeId - A `Place.id`
+ * The path a place's pre-built picture is served from. The one place the file
+ * name is spelled out: the generator writes `public${ogImagePath(id)}` and the
+ * metadata names it, so place and picture cannot differ.
  */
 export function ogImagePath(placeId: string): string {
   return `${OG_IMAGE_DIR}/${placeId}.jpg`;
@@ -64,9 +54,8 @@ export function ogImagePath(placeId: string): string {
  *
  * @param view - The view a link names, as the page holds it
  * @returns The nearest place's pre-built picture, or {@link CARD_PATH} when
- *   the view has no place — a view that cannot be measured, or a fractal the
- *   catalogue has none of (which the catalogue's own test rules out for every
- *   fractal this build knows)
+ *   the view has no place — unmeasurable, or a fractal the catalogue has none
+ *   of (which its own test rules out for every fractal this build knows)
  */
 export function ogImageFor(view: PlaceView): string {
   const place = nearestPlace(view, PLACES);
