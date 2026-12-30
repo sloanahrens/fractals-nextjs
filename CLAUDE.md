@@ -5,8 +5,8 @@ ones broken by accident.
 
 ## Gas Town rules
 
-- `make gate` must pass — `npm ci`, lint, typecheck, build and the unit suite,
-  with no network access to any cloud and no secrets. The landing gate
+- `make gate` must pass — `npm ci`, lint, typecheck, build, the unit suite and
+  `make deploy-check` (Go), with no network access to any cloud and no secrets. The landing gate
   (`.forgejo/workflows/gate.yml`) runs the same command on a `land/**` branch.
 - You never have cloud credentials and never deploy. Do not run `gcloud`,
   `pulumi` or any other cloud CLI, and do not add a secret, key or token to the
@@ -28,7 +28,7 @@ checkout or worktree needs no setup first: `lint`, `typecheck`, `build`, `test` 
 `package-lock.json`.
 
 ```bash
-make gate          # ci-install -> check -> build -> test: exactly what CI runs
+make gate          # ci-install -> check -> build -> test -> deploy-check: exactly what CI runs
 make check         # lint + typecheck (`make presubmit` runs that pair alone)
 make test          # the unit suite (`vitest run`)
 make dev           # the development server
@@ -38,11 +38,11 @@ make integration-prod PROD_URL=<url> [EXPECT_SHA=<commit>]      # the same read-
 make deploy-check  # the Go deploy program's tests and `go vet`
 ```
 
-`make integration` and `make deploy-check` are deliberately not in `gate`: one
-needs a deployment to call, the other the Forgejo Go registry `deploy/go.mod`
-resolves through. `make integration` installs its own dependencies and checks
-`INTEGRATION_URL` (or `STAGING_URL`) first, because the staging workflow runs it
-in a fresh checkout.
+`make integration` is deliberately not in `gate`: it needs a deployment to call.
+`make deploy-check` is part of `gate`, so running the gate needs Go and the
+Forgejo Go registry `deploy/go.mod` resolves through. `make integration` installs
+its own dependencies and checks `INTEGRATION_URL` (or `STAGING_URL`) first,
+because the staging workflow runs it in a fresh checkout.
 `npm run make-og-previews` (no Make target) redraws `public/og/` after a place
 changes.
 

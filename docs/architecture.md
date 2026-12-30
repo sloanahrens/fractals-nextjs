@@ -111,9 +111,9 @@ this logic sit in `src/lib/__tests__` and `src/__tests__` and run under Vitest i
 ## The tests (src/lib/__tests__, src/__tests__, tests)
 
 The unit tier runs under Vitest in Node, with no browser, no canvas package and no network
-([vitest.config.mts](../vitest.config.mts)); `make test` runs it, and `make gate` ends with it
-after the install, lint, typecheck and build. Its tests sit beside the logic in
-`src/lib/__tests__` and in `src/__tests__`. The second directory holds the checks that have no
+([vitest.config.mts](../vitest.config.mts)); `make test` runs it, and `make gate` runs it
+after the install, lint, typecheck and build, then the deploy check. Its tests sit beside the logic
+in `src/lib/__tests__` and in `src/__tests__`. The second directory holds the checks that have no
 in-process seam: the `*-panel.test.ts` files read component source text, because a Node suite
 has no DOM, and the `hygiene/` scanner reads every tracked file for a home path, an
 email-shaped string or a blocked word ([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)).
@@ -126,10 +126,10 @@ is already up over HTTP, so it needs the network and a URL: `make integration IN
 runs it against staging or a container on port 8080, and `make integration-prod PROD_URL=<url>`
 runs the same read-only checks against production
 ([deployed.test.ts](../tests/integration/deployed.test.ts)). It is deliberately not in
-`make gate`, which must pass with no network and no deployment to call
-([CLAUDE.md](../CLAUDE.md)). The deploy program has a tier of its own: `make deploy-check` runs
-its Go tests and `go vet`, and it too is outside the gate
-([deploy/README.md](../deploy/README.md)).
+`make gate`, which calls no deployment
+([CLAUDE.md](../CLAUDE.md)). The deploy program is checked by the gate too: `make gate` ends with
+`make deploy-check`, which runs its Go tests and `go vet`, so running the gate needs Go and the
+Forgejo Go registry ([deploy/README.md](../deploy/README.md)).
 
 ## The container image and deploy program (Dockerfile, deploy)
 

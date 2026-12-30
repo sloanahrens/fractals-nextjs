@@ -338,6 +338,7 @@ describe("the gate", () => {
       "check",
       "build",
       "test",
+      "deploy-check",
     ]);
   });
 
