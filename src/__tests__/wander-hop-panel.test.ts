@@ -38,6 +38,13 @@ beforeEach(() => {
   // which place each hop lands on.
   vi.setSystemTime(new Date("2026-12-25T00:00:00Z"));
   vi.mocked(canvasIsBlank).mockReturnValue(false);
+  // These tests are the reduced-motion walk: with motion allowed Auto-wander
+  // flies instead of stepping.
+  vi.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
 });
 
 afterEach(() => {
