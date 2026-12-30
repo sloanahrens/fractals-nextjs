@@ -131,7 +131,7 @@ export function useFlight(options: UseFlightOptions): FlightHandle {
           context.drawImage(sourceOf(from), camera.sx, camera.sy, camera.sw, camera.sh, 0, 0, width, height);
           if (camera.blend > 0) {
             context.globalAlpha = camera.blend;
-            context.drawImage(sourceOf(to), 0, 0, width, height);
+            context.drawImage(sourceOf(to), camera.dx, camera.dy, camera.dw, camera.dh);
           }
         } catch (error) {
           fail(error);

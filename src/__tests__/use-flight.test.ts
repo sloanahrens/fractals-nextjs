@@ -126,6 +126,20 @@ describe("useFlight", () => {
     expect(draws.at(-1)?.args.slice(0, 4)).toEqual([camera.sx, camera.sy, camera.sw, camera.sh]);
   });
 
+  it("draws the next picture at the camera's place during the fade", async () => {
+    const mounted = mount();
+    await mounted.result.current.start(SETTINGS);
+    await settle();
+    mounted.clock.frame(0);
+    mounted.clock.frame(1700);
+    await settle();
+
+    const camera = cameraAt(VIEW, mounted.client.requests[1].view, 0.85, WIDTH, HEIGHT);
+    expect(mounted.draws.at(-2)?.args).toEqual([camera.sx, camera.sy, camera.sw, camera.sh, 0, 0, WIDTH, HEIGHT]);
+    expect(mounted.draws.at(-1)?.args).toEqual([camera.dx, camera.dy, camera.dw, camera.dh]);
+    expect(mounted.draws.at(-1)?.alpha).toBeCloseTo(camera.blend, 12);
+  });
+
   it("pause returns the last key view shown, and resume flies on", async () => {
     const mounted = mount();
     await flyOneMove(mounted);
