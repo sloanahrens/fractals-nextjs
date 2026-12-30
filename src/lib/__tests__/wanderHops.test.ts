@@ -67,13 +67,13 @@ function wiredWalk(seed: number, isBlank: () => boolean = () => false) {
   return { steps, wander };
 }
 
-describe("Auto-wander over twenty steps", () => {
-  it("makes exactly every fourth one a hop to a catalogue place", () => {
+describe("Auto-wander over three hops", () => {
+  it("makes exactly every twelfth one a hop to a catalogue place", () => {
     const { steps, wander } = wiredWalk(7);
 
-    for (let step = 0; step < 20; step += 1) stepOnce(wander);
+    for (let step = 0; step < 3 * WANDER_HOP_EVERY; step += 1) stepOnce(wander);
 
-    expect(steps).toHaveLength(20);
+    expect(steps).toHaveLength(3 * WANDER_HOP_EVERY);
     steps.forEach((step, index) => {
       if ((index + 1) % WANDER_HOP_EVERY === 0) {
         expect(PLACES).toContain(step);
@@ -81,7 +81,7 @@ describe("Auto-wander over twenty steps", () => {
         expect(step).toBe("drift");
       }
     });
-    expect(steps.filter((step) => step !== "drift")).toHaveLength(5);
+    expect(steps.filter((step) => step !== "drift")).toHaveLength(3);
   });
 
   it("replaces a drift that settles blank with a hop, and only that drift", () => {
@@ -97,12 +97,12 @@ describe("Auto-wander over twenty steps", () => {
     expect(PLACES).toContain(steps[2]);
     expect(steps).toHaveLength(3);
 
-    // The replacement is a hop, so the next three scheduled steps drift.
+    // The replacement is a hop, so the next eleven scheduled steps drift.
     blank = false;
-    stepOnce(wander);
-    stepOnce(wander);
-    stepOnce(wander);
-    expect(steps.slice(3)).toEqual(["drift", "drift", "drift"]);
+    for (let step = 0; step < WANDER_HOP_EVERY - 1; step += 1) {
+      stepOnce(wander);
+    }
+    expect(steps.slice(3)).toEqual(Array(WANDER_HOP_EVERY - 1).fill("drift"));
   });
 });
 

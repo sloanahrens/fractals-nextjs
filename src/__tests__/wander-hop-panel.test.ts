@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 /**
  * Auto-wander's steps as the page behaves: the walk switched on via the
- * Settings checkbox, three drifts that move the view and keep the fractal and
- * the Look, a fourth step that changes one of them and rewrites the history
+ * Settings checkbox, eleven drifts that move the view and keep the fractal and
+ * the Look, a twelfth step that changes one of them and rewrites the history
  * entry it is on, and a drift that settles on a blank picture, replaced at once
  * by a hop.
  *
  * Every test sets a one-second step before switching the walk on, so each
- * countdown is one render, and four steps finish well inside the tour's idle
- * wait. The Settings drawer is never opened: SettingsDrawer keeps its controls
+ * countdown is one render, and twelve steps finish inside the tour's 20 s idle
+ * start. The Settings drawer is never opened: SettingsDrawer keeps its controls
  * mounted while it is closed, so the step field and the Auto-wander checkbox
  * are used where they stand.
  *
@@ -90,11 +90,11 @@ async function stepOnce(): Promise<void> {
 }
 
 describe("the walk's steps", () => {
-  it("moves the view on the first three steps, keeping the fractal and Look; the fourth changes one of them", async () => {
+  it("moves the view on the first eleven steps, keeping the fractal and Look; the twelfth changes one of them", async () => {
     await startWalk();
     const start = kindNow();
 
-    for (const drift of [1, 2, 3]) {
+    for (let drift = 1; drift <= 11; drift += 1) {
       const before = viewNow();
       await stepOnce();
       expect(viewNow(), `drift ${drift}`).not.toBe(before);
@@ -109,7 +109,8 @@ describe("the walk's steps", () => {
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
     await startWalk();
-    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    // Eleven drifts first, so the step below is the twelfth: the hop.
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
     push.mockClear();
     replace.mockClear();
 

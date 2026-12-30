@@ -105,7 +105,7 @@ describe("Auto-wander through every fractal and Look", () => {
 
   it("changes the fractal and the Look only on a hop, which replaces its one history entry", () => {
     const { steps, wander } = wiredWalk(5);
-    for (let step = 0; step < 60; step += 1) stepOnce(wander);
+    for (let step = 0; step < 5 * WANDER_HOP_EVERY; step += 1) stepOnce(wander);
 
     let previous = { fractal: "mandelbrot", look: null as Look };
     for (const step of steps) {
@@ -119,7 +119,7 @@ describe("Auto-wander through every fractal and Look", () => {
       previous = { fractal: step.fractal, look: step.look };
     }
 
-    // Every fourth step is the hop, as before.
+    // Every twelfth step is the hop.
     steps.forEach((step, index) => {
       expect(step.hop).toBe((index + 1) % WANDER_HOP_EVERY === 0);
     });
