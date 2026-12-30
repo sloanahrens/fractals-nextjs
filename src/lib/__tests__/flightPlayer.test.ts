@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FractalKind } from "../../types/fractal";
 import { cameraAt } from "../flightCamera";
-import { KEY_FRAMES, KEY_FRAME_SECONDS, type FlightPlayerOptions, playFlight } from "../flightPlayer";
+import { FLIGHT_SPEEDS, KEY_FRAMES, KEY_FRAME_SECONDS, type FlightPlayerOptions, type FlightSpeed, playFlight } from "../flightPlayer";
 import { ZOOM_PER_KEY, type Heading } from "../flightPath";
 import type { WanderView } from "../wander";
 
@@ -28,13 +28,15 @@ function fakeClock() {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function defaults(clock: ReturnType<typeof fakeClock>) {
   const draws: { from: string; to: string; camera: ReturnType<typeof cameraAt> }[] = [];
   const onDone = vi.fn();
+  const onError = vi.fn();
   const render = vi.fn((view: WanderView) => Promise.resolve(PICTURES.get(view)!));
   const nextKeyView = vi.fn((current: WanderView) =>
     current === VIEWS[KEY_FRAMES] ? null : { view: VIEWS[VIEWS.indexOf(current) + 1], heading: HEADING },
@@ -43,9 +45,9 @@ function defaults(clock: ReturnType<typeof fakeClock>) {
     start: { view: VIEWS[0], heading: HEADING, picture: picture(0) },
     kind: KIND, width: WIDTH, height: HEIGHT, nextKeyView, rng: () => 0, render,
     draw: (from, to, camera) => draws.push({ from, to, camera }),
-    requestFrame: clock.requestFrame, cancelFrame: clock.cancelFrame, onDone,
+    requestFrame: clock.requestFrame, cancelFrame: clock.cancelFrame, onDone, onError,
   };
-  return { draws, onDone, render, options };
+  return { draws, onDone, onError, render, options };
 }
 
 describe("playFlight", () => {
@@ -115,12 +117,133 @@ describe("playFlight", () => {
     expect(mid.onDone).toHaveBeenCalledWith(VIEWS[1]);
   });
 
+  it("pause returns the last key view and draws nothing until resume finishes the move", async () => {
+    const clock = fakeClock();
+    const { draws, onDone, options } = defaults(clock);
+    const control = playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    await Promise.resolve();
+    clock.frame(500);
+    expect(control.pause()).toBe(VIEWS[0]);
+    expect(clock.pending()).toBe(0);
+    const drawn = draws.length;
+    clock.frame(5000);
+    expect(draws.length).toBe(drawn);
+    control.resume();
+    clock.frame(10_000);
+    expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(0, 1, 0.25));
+    clock.frame(11_500);
+    expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(0, 1, 1));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("after stop, a late answer draws nothing and requests nothing", async () => {
+    const clock = fakeClock();
+    const { draws, onDone, options } = defaults(clock);
+    const late = deferred<string>();
+    let calls = 0;
+    options.render = (view) => (++calls === 2 ? late.promise : Promise.resolve(PICTURES.get(view)!));
+    options.cancelFrame = () => undefined;
+    const control = playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    const drawn = draws.length;
+    control.stop();
+    late.resolve(picture(2));
+    await Promise.resolve();
+    clock.frame(MOVE_MS);
+    clock.frame(2 * MOVE_MS);
+    expect(draws.length).toBe(drawn);
+    expect(calls).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("after stop, a late rejection calls nothing", async () => {
+    const clock = fakeClock();
+    const { draws, onDone, onError, options } = defaults(clock);
+    const late = deferred<string>();
+    let calls = 0;
+    options.render = (view) => (++calls === 2 ? late.promise : Promise.resolve(PICTURES.get(view)!));
+    const control = playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    const drawn = draws.length;
+    control.stop();
+    late.reject(new Error("no frame"));
+    await Promise.resolve();
+    expect(onError).not.toHaveBeenCalled();
+    expect(draws.length).toBe(drawn);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("a rejected render calls onError once and stops", async () => {
+    const clock = fakeClock();
+    const { draws, onDone, onError, options } = defaults(clock);
+    const late = deferred<string>();
+    let calls = 0;
+    options.render = (view) => (++calls === 2 ? late.promise : Promise.resolve(PICTURES.get(view)!));
+    playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    const drawn = draws.length;
+    const failure = new Error("no frame");
+    late.reject(failure);
+    await Promise.resolve();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(clock.pending()).toBe(0);
+    clock.frame(MOVE_MS);
+    expect(draws.length).toBe(drawn);
+    expect(calls).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("a speed change applies from the next move", async () => {
+    const clock = fakeClock();
+    const { draws, options } = defaults(clock);
+    const control = playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    await Promise.resolve();
+    control.setSpeed("fast");
+    clock.frame(1000);
+    expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(0, 1, 0.5));
+    clock.frame(MOVE_MS);
+    await Promise.resolve();
+    clock.frame(MOVE_MS + 1000);
+    expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(1, 2, 1000 / 1500));
+  });
+
+  it("a flight started slow lasts round(45 / 3) key frames", async () => {
+    const clock = fakeClock();
+    const { onDone, options } = defaults(clock);
+    const SLOW_MS = FLIGHT_SPEEDS.slow * 1000;
+    playFlight({ ...options, speed: "slow" });
+    await Promise.resolve();
+    clock.frame(0);
+    await Promise.resolve();
+    for (let move = 1; move < 15; move++) { clock.frame(move * SLOW_MS); await Promise.resolve(); }
+    expect(onDone).not.toHaveBeenCalled();
+    clock.frame(15 * SLOW_MS);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("setSpeed refuses a speed name it does not know", () => {
+    const clock = fakeClock();
+    const { options } = defaults(clock);
+    const control = playFlight(options);
+    expect(() => control.setSpeed("warp" as FlightSpeed)).toThrow(RangeError);
+  });
+
   it.each<[string, Partial<FlightPlayerOptions<string>>]>([
     ["a zero width", { width: 0 }],
     ["a negative height", { height: -1 }],
     ["a NaN width", { width: NaN }],
     ["a zero start zoom", { start: { view: { centerX: 0, centerY: 0, zoom: 0 }, heading: HEADING, picture: "p" } }],
-    ["a NaN start centre", { start: { view: { centerX: NaN, centerY: 0, zoom: 1 }, heading: HEADING, picture: "p" } }],
+    ["a NaN start center", { start: { view: { centerX: NaN, centerY: 0, zoom: 1 }, heading: HEADING, picture: "p" } }],
+    ["an unknown speed", { speed: "warp" as FlightSpeed }],
+    ["a null speed", { speed: null as unknown as FlightSpeed }],
   ])("refuses %s", (_name, over) => {
     const clock = fakeClock();
     const { onDone, options } = defaults(clock);
