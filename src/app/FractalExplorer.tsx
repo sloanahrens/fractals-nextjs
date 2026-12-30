@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { FractalRenderer } from "../lib/fractalRenderer";
 import {
   ITERATION_STEP,
@@ -86,7 +87,7 @@ import {
   parseJuliaConstant,
 } from "../lib/julia";
 import { BLANK_HINT_DELAY_MS, canvasIsBlank } from "../lib/blankView";
-import { createRng, nextWanderView } from "../lib/wander";
+import { createRng, nextWanderView, type WanderView } from "../lib/wander";
 import {
   DEFAULT_WANDER_INTERVAL_SECONDS,
   MAX_WANDER_INTERVAL_SECONDS,
@@ -230,6 +231,7 @@ import { LookControl } from "../components/ui/LookControl";
 import { WanderControl } from "../components/ui/WanderControl";
 import { LOOK_PILL_MAX_WIDTH } from "../lib/lookControl";
 import { useWanderNudge } from "../components/ui/useWanderNudge";
+import { useFlight, type FlightSettings } from "../components/ui/useFlight";
 import { useIdleVisibility } from "../components/ui/useIdleVisibility";
 import { CHROME_FADE_MS } from "../lib/idleFade";
 
@@ -529,6 +531,13 @@ export default function Home() {
       return canvas ? canvasIsBlank(canvas) === true : false;
     });
   }, [wander]);
+
+  const flightCanvasRef = useRef<HTMLCanvasElement>(null);
+  const flyingRef = useRef(false);
+  const [flying, setFlying] = useState(false);
+  const wanderOnRef = useRef(false);
+  const flightBrokenRef = useRef(false);
+  const flight = useFlight({ canvas: flightCanvasRef, onDone: handleFlightDone, onError: handleFlightError });
 
   // Tour mode. `TourMode` owns the clock and the rules — when a tour starts,
   // when it hops, when it gives way — and this page owns what a hop does and
@@ -840,10 +849,35 @@ export default function Home() {
     boundsRef.current = bounds;
   }, [bounds]);
 
+  // Put a finished flight's last key view on the page; the bounds ref goes first.
+  const leaveFlight = useCallback((last: WanderView | null) => {
+    flyingRef.current = false;
+    setFlying(false);
+    if (last !== null) {
+      const zoom = clampZoom(last.zoom);
+      boundsRef.current = calculateZoomBounds(last.centerX, last.centerY, zoom);
+      setCenterX(last.centerX);
+      setCenterY(last.centerY);
+      setZoomLevel(zoom);
+      setCurrentPreset("");
+    }
+  }, []);
+  // Input, a hidden tab or a tour pauses onto the last key view; the walk then waits.
+  const pauseFlight = useCallback(() => {
+    if (!flyingRef.current) return;
+    leaveFlight(flight.stop());
+    if (wanderOnRef.current && !flightBrokenRef.current) wander.start();
+  }, [flight, leaveFlight, wander]);
+  // Native input is outside React's batch, so flush for the same event's read.
+  const pauseFlightNow = useCallback(() => {
+    if (flyingRef.current) flushSync(() => pauseFlight());
+  }, [pauseFlight]);
+
   // Put a view the canvas produced into the state the sliders and the renderer
   // read. Both sources of a view (a pointer gesture, a keypress) go through
   // here, so neither can leave the sliders showing a view the canvas is not on.
   // The zoom is clamped because both can ask to go past the sliders' range.
+  // The input listeners pause a flight before a gesture reads the bounds.
   const applyView = useCallback(
     (view: ZoomState) => {
       const zoom = clampZoom(view.scale);
@@ -876,8 +910,10 @@ export default function Home() {
   // next view would fight; the tour ending gives the walk a fresh interval.
   const tourPlayingRef = useRef(false);
   useEffect(() => {
-    const handleVisibilityChange = () =>
+    const handleVisibilityChange = () => {
+      if (document.hidden) pauseFlight();
       wander.setHidden(document.hidden || tourPlayingRef.current);
+    };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     wander.setHidden(document.hidden || tourPlayingRef.current);
@@ -886,12 +922,13 @@ export default function Home() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       wander.stop();
     };
-  }, [wander]);
+  }, [wander, pauseFlight]);
 
   useEffect(() => {
     tourPlayingRef.current = tourPlaying;
+    if (tourPlaying) pauseFlight();
     wander.setHidden(document.hidden || tourPlaying);
-  }, [wander, tourPlaying]);
+  }, [wander, tourPlaying, pauseFlight]);
 
   // What the page believes the browser's history entries for this document are:
   // the fragment each holds, and which one the page is on. The browser keeps
@@ -944,6 +981,7 @@ export default function Home() {
   // setters produce, like they do for a preset or a Reset View.
   const applyViewLink = useCallback(
     (fragment: string) => {
+      pauseFlight();
       // A link can name a walk rather than one view (`tourLink.ts`). Its first
       // stop is the view to put on screen and the tour takes the rest in order,
       // so it is read before the view codec — which sees none of a tour's
@@ -989,7 +1027,7 @@ export default function Home() {
       // be drawn, and the address bar goes back to following the view.
       if (decodeTour(fragment)) tourMode.hashTour();
     },
-    [wander, tourMode],
+    [wander, tourMode, pauseFlight],
   );
 
   // A link is read once, after mount. It is read from the fragment in an effect
@@ -1613,6 +1651,7 @@ export default function Home() {
   // needs are exactly the ones still on the canvas.
   const cycleLoopMs = cycleSpeedFor(cycleSpeed).loopMs;
   useEffect(() => {
+    if (flying) return;
     if (!cycling || cyclePausedNow) return;
 
     let frame = 0;
@@ -1653,6 +1692,7 @@ export default function Home() {
     cyclePausedNow,
     cycleLoopMs,
     colorScheme,
+    flying,
     reverse,
     trap,
     effectiveMaxIterations,
@@ -2205,6 +2245,47 @@ export default function Home() {
     centerY,
     zoom: zoomLevel,
   };
+
+  // Start a flight on the overlay; the page's own view state stays put.
+  const beginFlight = (settings: FlightSettings) => {
+    if (flightCanvasRef.current) Object.assign(flightCanvasRef.current, { width: canvasWidth, height: canvasHeight });
+    flyingRef.current = true;
+    setFlying(true);
+    wander.stop();
+    void flight.start(settings);
+  };
+  const flyHere = () => {
+    beginFlight({
+      view: { centerX, centerY, zoom: zoomLevel },
+      type: fractalType, variant, scheme: colorScheme,
+      reverse, shift, trap: trap ?? undefined,
+    });
+  };
+  const flyFromPlace = (place: Place, look: TrapShape | null) => {
+    beginFlight({
+      view: { centerX: place.centerX, centerY: place.centerY, zoom: clampZoom(place.zoom) },
+      type: place.fractal, variant: variantOn(place.fractal, place.variant ?? variant),
+      scheme: placeColorScheme(place, colorScheme),
+      reverse, shift, trap: look ?? undefined,
+    });
+  };
+  // A finished flight hops with the usual crossfade and flies on from there.
+  function handleFlightDone(lastView: WanderView) {
+    leaveFlight(lastView);
+    const here = { ...placeView, ...lastView };
+    const next = nextWanderHop(wanderHopRef.current, here, trap, PLACES, FRACTAL_TYPES.map((type) => type.id), rng);
+    wanderHopRef.current = next.state;
+    const place = next.place ?? { id: "wander-here", name: "Here", ...here };
+    handlePlaceSelect(place, { replace: true, trap: next.look });
+    if (wanderOnRef.current) flyFromPlace(place, next.look);
+  }
+  // A flight that cannot draw falls back to stepping.
+  function handleFlightError() {
+    leaveFlight(flight.stop());
+    flightBrokenRef.current = true;
+    if (wanderOnRef.current) wander.start();
+  }
+
   const canSurprise = surpriseTarget(placeView, PLACES, () => 0) !== null;
 
   const handleSurprise = () => {
@@ -2352,6 +2433,11 @@ export default function Home() {
   // controller's blank-picture hop runs the handler of the render it sees.
   useEffect(() => {
     wander.setStepHandler(({ hop }) => {
+      // With motion allowed the countdown only runs after a pause; its end flies.
+      if (!reducedMotion && !flightBrokenRef.current) {
+        flyHere();
+        return;
+      }
       if (hop) {
         const next = nextWanderHop(
           wanderHopRef.current,
@@ -2546,6 +2632,8 @@ export default function Home() {
         // The page under a resting pointer changing is not someone.
         if (!moved) return;
       }
+      // Any visitor input pauses a flight before it moves or reads the view.
+      pauseFlightNow();
       // Whether this keypress is the tour's to take. It is, for every key
       // while a tour plays — including a repeat, and including the key that
       // stops it, which this listener is about to do — so the page's own key
@@ -2591,6 +2679,8 @@ export default function Home() {
         passive: true,
       });
     }
+    const pauseEvents = ["click", "change", "input", "mousedown"];
+    for (const name of pauseEvents) window.addEventListener(name, pauseFlightNow, { capture: true, passive: true });
     document.addEventListener("visibilitychange", reportTab);
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
@@ -2611,6 +2701,7 @@ export default function Home() {
       for (const name of TOUR_ACTIVITY_EVENTS) {
         window.removeEventListener(name, handleActivity, { capture: true });
       }
+      for (const name of pauseEvents) window.removeEventListener(name, pauseFlightNow, { capture: true });
       document.removeEventListener("visibilitychange", reportTab);
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
@@ -2618,7 +2709,7 @@ export default function Home() {
       window.removeEventListener("blur", handleWindowBlur);
       tourMode.dispose();
     };
-  }, [giveUpWalk, tourMode]);
+  }, [giveUpWalk, tourMode, pauseFlightNow]);
 
   // Keep the screen on while a tour plays, as best the browser allows.
   useEffect(() => {
@@ -2784,10 +2875,14 @@ export default function Home() {
 
   const handleWanderChange = (enabled: boolean) => {
     setWanderOn(enabled);
-    if (enabled) {
+    wanderOnRef.current = enabled;
+    if (!enabled) {
+      pauseFlight();
+      wander.stop();
+    } else if (reducedMotion || flightBrokenRef.current) {
       wander.start();
     } else {
-      wander.stop();
+      flyHere();
     }
   };
 
@@ -2874,6 +2969,13 @@ export default function Home() {
             }
           />
 
+          {/* The flight's frame over the picture, shown while a flight runs. */}
+          <canvas
+            ref={flightCanvasRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            style={{ opacity: flying ? 1 : 0 }}
+          />
           {/* The picture being left, held here while a flight to a place
               draws. It takes no pointer events and says nothing to a screen
               reader; the page sets its opacity directly. */}
