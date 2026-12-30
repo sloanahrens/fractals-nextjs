@@ -132,7 +132,8 @@ function smoothCount(
  * once is in it forever: no contraction is needed. r is the least with
  * r >= q(r) + |now - from|, found from twice the gap upward; q grows with r,
  * so the walk may fail to settle and then this answers no. The balls must also
- * stay under `SINE_ESCAPE_HEIGHT`, and the proof re-walks the very steps taken.
+ * stay under `SINE_ESCAPE_HEIGHT`, and the proof re-walks the very steps taken,
+ * with the same arithmetic as the walk.
  * @param cReal - Real part of c
  * @param cImaginary - Imaginary part of c
  * @param cMagnitude - |c|
@@ -206,8 +207,11 @@ export function cycleIsTrapped(
  * matter because in-set pixels outside the asinh(1) disc run four fifths of
  * the loop's steps at the opening view.
  *
- * The set is the same under c -> -c and conjugation of c (sin is odd; the
- * start is real), so the picture is symmetric about both axes.
+ * The set is the same under c -> -c and conjugation of c, so the picture is
+ * symmetric about both axes. Sin is odd, so the orbit of -c has the
+ * even-numbered points of c's orbit and the negatives of the odd-numbered
+ * ones; the heights match, so both leave on the same step. Conjugating c
+ * conjugates every point, since the start is real.
  * @param c - Point in the complex plane to test
  * @param maxIterations - Maximum number of iterations to perform
  * @param smooth - Whether to return the fractional (smooth) count
