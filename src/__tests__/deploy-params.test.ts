@@ -8,7 +8,7 @@
  * health workflow, the two Pulumi stack files and README -- are compared with
  * it here, and drift fails the gate. The workflows are hook-protected copies of
  * the devops templates (CLAUDE.md, "Deployment") and keep their literals until
- * devops dv-a9q4's render command, with its drift-check mode, replaces this
+ * a devops render command, with its drift-check mode, replaces this
  * guard; this test is deliberately small for that reason.
  *
  * `pulumiEncryptedKey` holds this deployment's Pulumi stack secrets, committed
@@ -32,7 +32,7 @@ const STACKS = ["staging", "prod"] as const;
 
 type Stack = (typeof STACKS)[number];
 
-/** The params the deploy generator reads (dv-z3g0's keys, plus the optional two). */
+/** The params the deploy generator reads, the two optional ones included. */
 interface Params {
   projectId: string;
   baseKeyFile: string;
@@ -75,7 +75,7 @@ const params = JSON.parse(read("deploy/params.json")) as Params;
  * files use.
  *
  * A YAML parser is not in the dependency set the gate installs from the
- * lockfile, and this guard is meant to be replaced by dv-a9q4, so it reads the
+ * lockfile, and a devops command is to replace this guard, so it reads the
  * declarations directly. A quoted scalar is unquoted before it is compared.
  */
 function valuesFor(source: string, key: string): string[] {
