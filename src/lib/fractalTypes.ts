@@ -401,7 +401,7 @@ export function defaultViewFor(typeId: string): FractalDefaultView {
   // The Sin z+z set is the c whose orbit under z -> c sin z + z, started at
   // the critical point arccos(-1/c) on the principal branch (real part in
   // [0, pi]), is not thrown out. The map is odd and f(z + 2 pi) = f(z) + 2 pi,
-  // so every other branch gives the same picture (fr-p5cv). A real c of
+  // so every other branch gives the same picture. A real c of
   // modulus 1 or more keeps its orbit on the real axis, so the whole real axis
   // beyond the central body is in the set. Measured for the principal branch at
   // a cap of 200 on a 0.01 grid, the in-set points off the real axis run from
