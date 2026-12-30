@@ -41,6 +41,19 @@ flowchart TD
   routes -->|"308"| preview["pre-built preview in public/og"]
 ```
 
+## Where state lives
+
+The view is page state: `FractalExplorer.tsx` holds the fractal, centre, zoom, colour and the other
+values a picture is made of. The address bar carries the view as a link: `viewLink.ts` writes and
+reads it, `historyController.ts` follows the drawn view with `replaceState` and pushes an entry for
+each deliberate jump, and `journey.ts` records those entries so Back and Forward can walk them. The
+browser's localStorage holds three things and nothing else: the saved presets
+([presets.ts](../src/lib/presets.ts)), the Math card's shown, collapsed and expanded choices
+([mathCard.ts](../src/lib/mathCard.ts)), and whether the Auto-wander hint has been shown
+([wanderControl.ts](../src/lib/wanderControl.ts)). The server stores nothing: its route handlers
+answer from the request and the deployment's environment, and no module under `src/app` or `src/lib`
+writes to a file, a database or another service.
+
 ## The pages (src/app)
 
 `layout.tsx` is the root layout: it sets the font, the page frame and the default head, built by
@@ -74,7 +87,12 @@ the canvas; `LookControl`, `PresetSelector`, `CustomPresetManager`, `CenterContr
 [FractalSwitcher.tsx](../src/components/ui/FractalSwitcher.tsx),
 [NearbyStrip.tsx](../src/components/ui/NearbyStrip.tsx),
 [MathCard.tsx](../src/components/ui/MathCard.tsx),
-[SettingsDrawer.tsx](../src/components/ui/SettingsDrawer.tsx)). A thumbnail is drawn by the real
+[SettingsDrawer.tsx](../src/components/ui/SettingsDrawer.tsx)). `BlankHint` offers the way back from
+a picture with nothing in it; `JuliaMap` is the Mandelbrot set drawn small, where a pick sets the
+Julia constant; `MathView` draws a formula as MathML; `OrbitPlot` plots an orbit, which the Math
+card's Play walks one step at a time ([BlankHint.tsx](../src/components/ui/BlankHint.tsx),
+[JuliaMap.tsx](../src/components/ui/JuliaMap.tsx), [MathView.tsx](../src/components/ui/MathView.tsx),
+[OrbitPlot.tsx](../src/components/ui/OrbitPlot.tsx)). A thumbnail is drawn by the real
 renderer on a small canvas of its own, through the same pixel pipeline as the main picture
 ([placeThumbnails.ts](../src/lib/placeThumbnails.ts)). `useIdleVisibility` is the page's one fade
 clock, a React wrapper over the rules in `src/lib/idleFade.ts`; a control over the picture joins it
@@ -108,14 +126,37 @@ page cannot drift apart ([make-og-previews.mjs](../scripts/make-og-previews.mjs)
 this logic sit in `src/lib/__tests__` and `src/__tests__` and run under Vitest in Node
 ([README.md](../README.md)).
 
+## Features built from several modules
+
+**Tour** moves the view through the catalogue's places, each for 8 s with a 1.5 s crossfade, and
+one hop in six changes fractal ([tour.ts](../src/lib/tour.ts)). It starts by itself after 20 s with
+nobody touching the page, and restarts after 15 s once one has played in the session
+([tourMode.ts](../src/lib/tourMode.ts)). A walk of up to eight views can be shared as one link
+([tourLink.ts](../src/lib/tourLink.ts)), and `tourPlaylist.ts` plays such a link one stop per dwell
+before the ordinary tour carries on.
+
+**Auto-wander** is the pill on the picture or the Settings checkbox
+([wanderController.ts](../src/lib/wanderController.ts)). Its countdown, 5 s by default and 1 to 120 s
+in Settings, runs only while the tab is visible and no render is in flight. When it ends with motion
+allowed, the view flies: `flightPath.ts` picks key frames that zoom deeper along a heading, and each
+landing hops to a catalogue place, or to the view it is on with a new Look when its fractal has no
+other place, and flies on from there (`wanderVariety.ts`). With reduced motion, or after a flight
+fails, the walk steps instead: a small drift from `wander.ts`, and every twelfth step a hop.
+
+**PNG export** draws the view again on a canvas of its own and reports progress
+([exportRun.ts](../src/lib/exportRun.ts)). `exportSize.ts` offers whole multiples of the screen size,
+capped by a memory budget; `exportShape.ts` frames the view in a wallpaper shape without cropping
+it; `download.ts` names the file after the fractal, its centre and its zoom.
+
 ## The tests (src/lib/__tests__, src/__tests__, tests)
 
 The unit tier runs under Vitest in Node, with no browser, no canvas package and no network
 ([vitest.config.mts](../vitest.config.mts)); `make test` runs it, and `make gate` runs it
 after the install, lint, typecheck and build, then the deploy check. Its tests sit beside the logic
 in `src/lib/__tests__` and in `src/__tests__`. The second directory holds the checks that have no
-in-process seam: the `*-panel.test.ts` files read component source text, because a Node suite
-has no DOM, and the `hygiene/` scanner reads every tracked file for a home path, an
+in-process seam. Some `*-panel.test.ts` files read component source text with `readFileSync`; others
+render the page with `renderPage` ([renderPage.tsx](../src/__tests__/support/renderPage.tsx)) under
+happy-dom. The `hygiene/` scanner reads every tracked file for a home path, an
 email-shaped string or a blocked word ([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)).
 A test file that needs a DOM opts in on its first line with `// @vitest-environment happy-dom`; the
 default stays Node. A unit test that takes longer than 2.5 s fails the run.
