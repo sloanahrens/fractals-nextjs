@@ -888,6 +888,10 @@ export default function Home() {
   const pauseFlightNow = useCallback(() => {
     if (flyingRef.current) flushSync(() => pauseFlight());
   }, [pauseFlight]);
+  // Reduced motion asked for during a flight stops it onto its last key view; the walk then steps.
+  useEffect(() => {
+    if (reducedMotion) pauseFlight();
+  }, [reducedMotion, pauseFlight]);
 
   // Put a view the canvas produced into the state the sliders and the renderer
   // read. Both sources of a view (a pointer gesture, a keypress) go through
