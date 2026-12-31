@@ -156,6 +156,42 @@ export function isInteresting(view: WanderView, kind: FractalKind): boolean {
 }
 
 /**
+ * The share of the sample that has the most common iteration count.
+ *
+ * Samples the same 16 x 12 grid at the same iteration cap as `isInteresting`,
+ * and returns the largest count of identical values divided by the number of
+ * samples. A view that is nearly all interior, or nearly all one band, scores
+ * close to 1 even when it has enough distinct counts to pass `isInteresting`.
+ * @param view - View to measure
+ * @param kind - Fractal the view is drawn with
+ * @returns Share in [1 / (SAMPLE_COLUMNS * SAMPLE_ROWS), 1] of the most common count
+ */
+export function commonShare(view: WanderView, kind: FractalKind): number {
+  const bounds = calculateZoomBounds(view.centerX, view.centerY, view.zoom);
+  const cap = autoIterations(view.zoom);
+  const counts = new Map<number, number>();
+  let most = 0;
+
+  for (let row = 0; row < SAMPLE_ROWS; row++) {
+    for (let column = 0; column < SAMPLE_COLUMNS; column++) {
+      const point = pixelToComplex(
+        column + 0.5,
+        row + 0.5,
+        SAMPLE_COLUMNS,
+        SAMPLE_ROWS,
+        bounds,
+      );
+      const count = kind.iterations(point, cap, false);
+      const seen = (counts.get(count) ?? 0) + 1;
+      counts.set(count, seen);
+      most = Math.max(most, seen);
+    }
+  }
+
+  return most / (SAMPLE_COLUMNS * SAMPLE_ROWS);
+}
+
+/**
  * Clamp a coordinate into the box a fractal's walks stay inside.
  */
 function clampToNeighbourhood(value: number, home: number): number {

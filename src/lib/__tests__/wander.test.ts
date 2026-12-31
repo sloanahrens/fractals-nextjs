@@ -14,6 +14,7 @@ import {
 } from "../mandelbrot";
 import {
   WanderView,
+  commonShare,
   createRng,
   isInteresting,
   nextWanderView,
@@ -94,6 +95,41 @@ describe("isInteresting", () => {
     expect(isInteresting(defaultViewFor("mandelbrot"), flat)).toBe(false);
     expect(isInteresting(defaultViewFor("mandelbrot"), varied)).toBe(true);
   });
+});
+
+describe("commonShare", () => {
+  // Centred on the origin at zoom 1, so the left eight sample columns are
+  // negative real and the right eight positive.
+  const ORIGIN: WanderView = { centerX: 0, centerY: 0, zoom: 1 };
+  const oneCount: FractalKind = { id: "one-count", iterations: () => 7 };
+  const perColumn: FractalKind = {
+    id: "per-column",
+    iterations: (point) => Math.floor(point.real * 1000),
+  };
+  const leftHalfOne: FractalKind = {
+    id: "left-half-one",
+    iterations: (point) =>
+      point.real < 0 ? 0 : 1 + Math.floor(point.real * 1000),
+  };
+
+  it.each([
+    { name: "one count everywhere", kind: oneCount, expected: 1 },
+    {
+      name: "a different count in every column",
+      kind: perColumn,
+      expected: 1 / 16,
+    },
+    {
+      name: "one count on the left half and a count per column on the right",
+      kind: leftHalfOne,
+      expected: 0.5,
+    },
+  ])(
+    "reports the most common count's share for $name",
+    ({ kind, expected }) => {
+      expect(commonShare(ORIGIN, kind)).toBeCloseTo(expected, 9);
+    },
+  );
 });
 
 describe("nextWanderView", () => {
