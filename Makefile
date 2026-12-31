@@ -1,4 +1,4 @@
-.PHONY: help install dev build start lint format typecheck check clean docker-build docker-run test-docker test integration integration-prod check-integration-url check-integration-prod-url check-prod-url smoke deploy-check check-registry-url
+.PHONY: help install dev build start lint format typecheck check clean docker-build docker-run test-docker test integration integration-prod check-integration-url check-integration-prod-url check-prod-url flight-check check-flight-url smoke deploy-check check-registry-url
 
 # Default target
 help:
@@ -22,6 +22,9 @@ help:
 	@echo "Integration (calls a deployed app over the network; not part of the gate):"
 	@echo "  make integration INTEGRATION_URL=<url> [EXPECT_SHA=<commit>]   (STAGING_URL=<url> also works)"
 	@echo "  make integration-prod PROD_URL=<url> [EXPECT_SHA=<commit>]     (the same read-only suite; refuses a staging URL)"
+	@echo ""
+	@echo "Flight check (a real browser flies the deployed page; not part of the gate):"
+	@echo "  make flight-check FLIGHT_URL=<url>"
 	@echo ""
 	@echo "Smoke (a deployment that is already serving; read-only, not part of the gate):"
 	@echo "  make smoke PROD_URL=<url>"
@@ -171,6 +174,22 @@ check-integration-prod-url:
 	fi
 	@if printf '%s' "$$PROD_URL" | grep -qi staging; then \
 		echo "PROD_URL names staging, so make integration-prod will not run against it: use make integration INTEGRATION_URL=<url>"; \
+		exit 1; \
+	fi
+
+# ── Flight check (a real browser on a deployed app) ──────────────────────
+# Opens the deployed page in Chromium (CHROMIUM_PATH, default /usr/bin/chromium)
+# and flies an Auto-wander flight for flightProblems. Not in `gate`: the gate
+# has no browser and no deployment. The guard comes before `ci-install`, and the
+# URL is exported so it reaches the recipe as data, never as recipe text.
+export FLIGHT_URL
+
+flight-check: check-flight-url ci-install
+	INTEGRATION_URL="$$FLIGHT_URL" npx vitest run --config vitest.browser.config.mts
+
+check-flight-url:
+	@if ! printf '%s' "$$FLIGHT_URL" | grep -q '[^[:space:]]'; then \
+		echo "FLIGHT_URL is not set: make flight-check FLIGHT_URL=<url>"; \
 		exit 1; \
 	fi
 
