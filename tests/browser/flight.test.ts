@@ -2,6 +2,7 @@
 import { chromium } from "playwright-core";
 import { expect, it } from "vitest";
 import { flightProblems, type FlightObservations } from "@/lib/flightCheck";
+import { alreadyPassed, recordPass } from "@/lib/flightCheckRecord";
 import { requestUrl, resolveIntegrationTarget } from "@/lib/integrationTarget";
 import { viewLinkUpdatesFrom } from "@/lib/viewLinkState";
 
@@ -35,6 +36,13 @@ it("flies, pauses and reports what flightProblems says", async () => {
   const version = (await (await fetch(requestUrl(target.baseUrl, "/api/version"))).json()) as { commit?: string | null };
   const commit = typeof version.commit === "string" ? version.commit : null;
   console.log(`flight-check: staging serves ${commit ?? "unknown"}`);
+
+  const api = process.env.FLIGHT_STATUS_API, token = process.env.FLIGHT_STATUS_TOKEN;
+  const statusCommit = commit !== null && commit !== "unknown" && api && token ? { api, token, commit } : null;
+  if (statusCommit && await alreadyPassed(statusCommit.api, statusCommit.token, statusCommit.commit)) {
+    console.log(`flight-check: ${statusCommit.commit} already passed`);
+    return;
+  }
 
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium" });
   try {
@@ -78,7 +86,9 @@ it("flies, pauses and reports what flightProblems says", async () => {
       workersStarted, opacities, frames, errors, pageBefore,
       pageAfterPause: after.page, zoomBefore, zoomAfterPause: zoomOf(after.hash),
     };
-    expect(flightProblems(seen)).toEqual([]);
+    const problems = flightProblems(seen);
+    expect(problems).toEqual([]);
+    if (problems.length === 0 && statusCommit) await recordPass(statusCommit.api, statusCommit.token, statusCommit.commit);
   } finally {
     await browser.close();
   }
