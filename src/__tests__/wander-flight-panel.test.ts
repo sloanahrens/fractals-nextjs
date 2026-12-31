@@ -254,3 +254,38 @@ describe("the flight's speed", () => {
     expect(autoWander().textContent).toBe("Wandering");
   });
 });
+
+describe("the flight's palette while colors cycle", () => {
+  async function cycleThenWander(): Promise<void> {
+    renderPage();
+    vi.mocked(FractalRenderer.prototype.recolour).mockReturnValue(true);
+    await settlePage();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByLabelText("Cycle colours"));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    fireEvent.click(autoWander());
+  }
+
+  it("starts with the Shift the canvas was last painted with, not the address bar's", async () => {
+    await cycleThenWander();
+
+    const painted = vi.mocked(FractalRenderer.prototype.recolour).mock.calls.at(-1)?.[2]?.shift;
+    expect(painted).toBeDefined();
+    const settings = flightMock.handle.start.mock.calls[0][0] as FlightSettings;
+    expect(settings.shift).toBe(painted);
+    expect(painted).not.toBe(address().shift);
+  });
+
+  it("gives the flight that follows a finished one the same Shift", async () => {
+    await cycleThenWander();
+    const first = (flightMock.handle.start.mock.calls[0][0] as FlightSettings).shift;
+    expect(first).not.toBe(address().shift);
+
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
+    expect((flightMock.handle.start.mock.calls[1][0] as FlightSettings).shift).toBe(first);
+  });
+});
