@@ -129,6 +129,7 @@ function make(...args: string[]) {
     INTEGRATION_URL_VAR,
     STAGING_URL_VAR,
     "PROD_URL",
+    "FLIGHT_URL",
     "GOPROXY",
   ]) {
     delete env[name];
@@ -310,6 +311,45 @@ describe("the integration-prod guard treats PROD_URL as data", () => {
     expect(run.status).not.toBe(0);
     expect(run.output).toContain("names staging");
     expect(run.ran).toBe(false);
+  });
+});
+
+describe("the flight-check target", () => {
+  const pkg = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")) as {
+    devDependencies?: Record<string, string>;
+  };
+  const unitConfig = readFileSync(`${ROOT}vitest.config.mts`, "utf8");
+  const browserConfig = readFileSync(
+    `${ROOT}vitest.browser.config.mts`,
+    "utf8",
+  );
+
+  it("installs and runs the browser config against the deployed URL", () => {
+    expect(target("flight-check").prerequisites).toEqual(["check-flight-url", "ci-install"]);
+    const dry = make("-n", "flight-check", "FLIGHT_URL=https://staging.example.test");
+    expect(dry.status).toBe(0);
+    expect(dry.output).toContain('INTEGRATION_URL="$FLIGHT_URL" npx vitest run --config vitest.browser.config.mts');
+  });
+
+  it("refuses a run with no FLIGHT_URL, naming it, before it installs anything", () => {
+    const run = make("flight-check");
+    expect(run.status).not.toBe(0);
+    expect(run.output).toContain("FLIGHT_URL is not set");
+    expect(run.output).not.toMatch(/npm ci|vitest/);
+  });
+
+  it("is not reached from the gate", () => {
+    expect(reachable(targets, "gate")).not.toContain("flight-check");
+    expect(reachable(targets, "gate")).not.toContain("check-flight-url");
+  });
+
+  it("has playwright-core only, and the unit suite never collects tests/browser", () => {
+    expect(pkg.devDependencies?.["playwright-core"]).toBeTruthy();
+    expect(pkg.devDependencies?.["playwright"]).toBeUndefined();
+    expect(browserConfig).toContain('include: ["tests/browser/**/*.test.ts"]');
+    expect(browserConfig).toContain("testTimeout: 120000");
+    expect(unitConfig).toContain('include: ["src/**/*.test.{ts,tsx}"]');
+    expect(unitConfig).not.toContain("tests/browser");
   });
 });
 
