@@ -6,6 +6,7 @@
  * and the network the version footer asks for. The page's own handlers and the
  * rules in `src/lib` run as they do in the browser.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createElement } from "react";
 import {
   act,
@@ -59,6 +60,12 @@ function patchGetContext(target: { prototype: object } | undefined): () => void 
 }
 
 let restoreDom: (() => void) | null = null;
+
+// A page test that times out keeps running while the next test starts. Each
+// test's async context carries the generation it rendered in, and cleanupPage
+// raises the generation so the stray test's later settlePage calls are refused.
+export const testGeneration = new AsyncLocalStorage<number>();
+let generation = 0;
 
 // happy-dom queues a `hashchange` for every history call; browsers fire none
 // for pushState/replaceState. Drop those events (happy-dom fills `newURL`, a
@@ -139,7 +146,12 @@ function installBrowserStubs(): void {
   };
 }
 
-function cleanupPage(): void {
+/**
+ * End the current page and raise its generation. Each test's afterEach runs
+ * it; exported so a test can end its page and stand in for the test after it.
+ */
+export function cleanupPage(): void {
+  generation += 1;
   cleanup();
   restoreDom?.();
   restoreDom = null;
@@ -159,11 +171,23 @@ afterEach(cleanupPage);
 
 /** Render the whole explorer page into a fresh testing-library container. */
 export function renderPage(): RenderResult {
+  testGeneration.enterWith(generation);
   installBrowserStubs();
   return render(createElement(FractalExplorer));
 }
 
-/** Advance the fake clock past the address-bar write inside `act`. */
+/**
+ * Advance the fake clock past the address-bar write inside `act`. Fails closed:
+ * refuses a call outside a page test's async context and one from a page test
+ * that has already ended.
+ */
 export async function settlePage(): Promise<void> {
+  const store = testGeneration.getStore();
+  if (store === undefined) {
+    throw new Error("settlePage: no renderPage in this test's context");
+  }
+  if (store !== generation) {
+    throw new Error("this test has ended");
+  }
   await act(() => vi.advanceTimersByTimeAsync(LINK_WRITE_INTERVAL_MS + 1));
 }

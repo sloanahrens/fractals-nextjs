@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 
-import { renderPage, settlePage } from "./support/renderPage";
+import {
+  cleanupPage,
+  renderPage,
+  settlePage,
+  testGeneration,
+} from "./support/renderPage";
 
 beforeEach(() => vi.useFakeTimers());
 
@@ -30,5 +35,27 @@ describe("the whole page under happy-dom", () => {
     expect(replace).toHaveBeenCalledWith(null, "", window.location.hash);
     expect(push).not.toHaveBeenCalled();
     expect(window.history.length).toBe(1);
+  });
+
+  it("refuses a finished test's settle and still settles the next page", async () => {
+    let release = () => {};
+    renderPage();
+    const stray = new Promise<void>((r) => {
+      release = r;
+    }).then(() => settlePage());
+    cleanupPage();
+    renderPage();
+    release();
+    await expect(stray).rejects.toThrow("this test has ended");
+    await settlePage();
+    expect(window.location.hash).toMatch(/^#v=1/);
+    expect(screen.getByRole("img", { name: /Mandelbrot/i })).toBeTruthy();
+  });
+
+  it("refuses a settle call whose context has no renderPage", async () => {
+    renderPage();
+    await expect(testGeneration.exit(() => settlePage())).rejects.toThrow(
+      "no renderPage",
+    );
   });
 });
