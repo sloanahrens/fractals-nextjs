@@ -4,7 +4,7 @@
  * aimed at a field, dialog, Math card or held with Ctrl/Meta/Alt is left
  * alone. The key table is pageKeys.test.ts's; this checks the wiring.
  */
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { describeBounds, keyNavigationBounds } from "../lib/canvasNavigation";
@@ -31,7 +31,7 @@ function canvas(): HTMLCanvasElement {
 const label = (): string => canvas().getAttribute("aria-label") ?? "";
 
 const button = (name: string) =>
-  screen.getByRole("button", { name }) as HTMLButtonElement;
+  screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
 
 /** The canvas label after `steps` presses of `key` from the opening view. */
 function stepped(key: string, steps = 1): string {
@@ -82,8 +82,8 @@ describe("keys that move the view", () => {
 
 const targets: readonly [string, (() => void) | null, () => Element][] = [
   ["a text input", () => fireEvent.click(button("Settings")), () => screen.getByLabelText("Min Real")],
-  ["a dialog", () => fireEvent.click(button("Help")), () => screen.getByRole("dialog", { name: HELP_DIALOG_TITLE })],
-  ["the Math card", null, () => within(screen.getByRole("region", { name: /^Math:/ })).getByRole("heading")],
+  ["a dialog", () => fireEvent.click(button("Help")), () => screen.getByLabelText(HELP_DIALOG_TITLE)],
+  ["the Math card", null, () => screen.getByText(/^Math:/, { selector: "h2" })],
 ];
 
 describe("keys the view leaves alone", () => {
