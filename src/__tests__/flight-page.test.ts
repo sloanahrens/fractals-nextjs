@@ -24,7 +24,7 @@ class FakeWorker {
 }
 
 let workers: FakeWorker[] = [];
-const autoWander = () => screen.getByRole("button", { name: "Auto-wander" });
+const autoWander = () => screen.getByLabelText("Auto-wander", { selector: "button" });
 const picture = () => document.querySelector('canvas[role="img"]') as HTMLCanvasElement;
 
 beforeEach(() => {
