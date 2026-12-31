@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { assetProblems } from "@/lib/deployedAssets";
 import { requestUrl, resolveIntegrationTarget } from "@/lib/integrationTarget";
 import { decodeView, encodeView } from "@/lib/viewLink";
 import { copyLinkUrl } from "@/lib/viewQuery";
@@ -45,6 +46,12 @@ describe(`the deployment at ${target.baseUrl}`, () => {
     expect(html).toMatch(
       /<title>\s*Next Fractals - Interactive Fractal Explorer\s*<\/title>/,
     );
+  });
+
+  it("serves every /_next/ script and stylesheet the home page loads", async () => {
+    const html = await (await get(url(HOME))).text();
+
+    expect(await assetProblems(html, (path) => get(url(path)))).toEqual([]);
   });
 
   it("reports the commit it is serving", async () => {
