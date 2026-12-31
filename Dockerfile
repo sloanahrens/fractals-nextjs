@@ -27,7 +27,8 @@ COPY . .
 # NODE_ENV=production: Ensures production optimizations are applied
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
-RUN npm run build
+# A failed build prints what it ran on, then fails with the build's own status.
+RUN npm run build || { status=$?; echo "build-failed status=$status"; uname -m; grep -m1 -E 'vendor_id|model name' /proc/cpuinfo; nproc; grep -E '^(MemTotal|MemAvailable|SwapFree):' /proc/meminfo; cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.peak 2>/dev/null; node --version; df -h /app; exit $status; }
 
 # ================================
 # Stage 2: Runner (Production)
