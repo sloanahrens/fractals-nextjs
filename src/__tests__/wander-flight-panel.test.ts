@@ -17,6 +17,15 @@ vi.mock("../components/ui/useFlight", () => ({ useFlight: flightMock.useFlight }
 const LAST: WanderView = { centerX: -0.25, centerY: 0.125, zoom: 4 };
 const setReducedMotion = (matches: boolean) =>
   vi.spyOn(window, "matchMedia").mockReturnValue({ matches, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList);
+function motionQuery(matches: boolean) {
+  const listeners: Array<() => void> = [];
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+    get matches() { return matches; },
+    addEventListener: (_: string, listener: () => void) => { listeners.push(listener); },
+    removeEventListener: () => {},
+  }) as unknown as MediaQueryList);
+  return (next: boolean) => { matches = next; listeners.forEach((listener) => listener()); };
+}
 const options = () => (flightMock.useFlight.mock.calls.at(-1) as unknown as [UseFlightOptions])[0];
 const pictureKey = () =>
   ["f", "k", "m"].map((key) => new URLSearchParams(window.location.hash.slice(1)).get(key)).join("|");
@@ -183,6 +192,33 @@ describe("the flight", () => {
     await settlePage();
     expect(window.location.hash).not.toBe(before);
     expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a running flight when the reader asks for reduced motion, then steps", async () => {
+    const change = motionQuery(false);
+    flightMock.handle.stop.mockReturnValue(LAST);
+    await turnWalkOn();
+
+    await act(async () => change(true));
+    await settlePage();
+    expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
+    expect(overlay().style.opacity).toBe("0");
+    expect(address().centerX).toBeCloseTo(LAST.centerX);
+    expect(address().zoomLevel).toBeCloseTo(LAST.zoom);
+
+    const before = window.location.hash;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await settlePage();
+    expect(window.location.hash).not.toBe(before);
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a running flight alone on a change that keeps motion allowed", async () => {
+    const change = motionQuery(false);
+    await turnWalkOn();
+
+    await act(async () => change(false));
+    expect(flightMock.handle.stop).not.toHaveBeenCalled();
   });
 });
 
