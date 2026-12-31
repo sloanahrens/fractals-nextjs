@@ -13,6 +13,8 @@ export default defineConfig({
     // with `// @vitest-environment happy-dom`. No network either way.
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    // Worker threads run the suite faster than forked processes; isolation stays on.
+    pool: "threads",
     // The ci-aux runner's 4 cores are shared by two jobs, so each unit run
     // takes 2 workers and the two together stay within the cores.
     maxWorkers: 2,
