@@ -194,6 +194,20 @@ describe("the flight", () => {
     expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
   });
 
+  it("logs a flight error with its cause before falling back to stepping", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    flightMock.handle.stop.mockReturnValue(LAST);
+    renderPage();
+    await settlePage();
+    fireEvent.click(autoWander());
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+
+    const error = new Error("no worker");
+    await act(async () => options().onError(error));
+    await settlePage();
+    expect(logged).toHaveBeenCalledWith("Flight failed, stepping instead:", error);
+  });
+
   it("stops a running flight when the reader asks for reduced motion, then steps", async () => {
     const change = motionQuery(false);
     flightMock.handle.stop.mockReturnValue(LAST);

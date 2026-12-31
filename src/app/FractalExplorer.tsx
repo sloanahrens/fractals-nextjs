@@ -2313,8 +2313,9 @@ export default function Home() {
     handlePlaceSelect(place, { replace: true, trap: next.look });
     if (wanderOnRef.current) flyFromPlace(place, next.look);
   }
-  // A flight that cannot draw falls back to stepping.
-  function handleFlightError() {
+  // A flight that cannot draw says why, then falls back to stepping.
+  function handleFlightError(error: unknown) {
+    console.error("Flight failed, stepping instead:", error);
     leaveFlight(flight.stop());
     flightBrokenRef.current = true;
     setFlightFallen(true);
