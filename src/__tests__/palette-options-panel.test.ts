@@ -113,20 +113,19 @@ describe("the palette settings on the surfaces that draw with them", () => {
 
   it("draws a PNG export with Reverse and Shift on screen", async () => {
     await openWithPalette();
-    fireEvent.click(screen.getByText("Settings", { selector: "button" }));
-    await settlePage();
-    const drawer = screen.getByLabelText("Settings");
 
+    // The Settings drawer keeps its controls mounted while it is closed, so
+    // they are used where they stand and the drawer is never opened.
     // Screen size saves the canvas on screen as it is and draws nothing, so
     // the export is a larger multiple, which draws a canvas of its own. The
     // width === 3200 filter picks out the export among the page's renders.
-    fireEvent.change(within(drawer).getByLabelText("Export size"), {
+    fireEvent.change(screen.getByLabelText("Export size"), {
       target: { value: "4" },
     });
     const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
 
     fireEvent.click(
-      within(drawer).getByText("Download PNG", { selector: "button" }),
+      screen.getByText("Download PNG", { selector: "button" }),
     );
     await settlePage();
 

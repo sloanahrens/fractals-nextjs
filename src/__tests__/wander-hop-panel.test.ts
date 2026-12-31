@@ -32,6 +32,11 @@ vi.mock(import("../lib/blankView"), async (importOriginal) => ({
   canvasIsBlank: vi.fn(() => false),
 }));
 
+// The walk uses neither the Math card nor the Nearby strip, so both render
+// nothing instead of re-rendering on every step.
+vi.mock("../components/ui/MathCard", () => ({ MathCard: () => null }));
+vi.mock("../components/ui/NearbyStrip", () => ({ NearbyStrip: () => null }));
+
 beforeEach(() => {
   vi.useFakeTimers();
   // The walk seeds its random numbers from the clock, so a fixed time fixes
