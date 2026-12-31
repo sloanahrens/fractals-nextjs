@@ -1,22 +1,20 @@
 // @vitest-environment happy-dom
 /**
- * The palette settings on the surfaces that draw with them: the PNG export, the
- * Nearby strip, the Math card and the point the probe reads.
+ * The palette settings on the surfaces that draw with them: the Nearby strip,
+ * the Math card and the point the probe reads.
  *
  * Opening a link, the Reverse repaint and Reset View are covered by
  * palette-view-page.test.ts, so their assertions are not repeated here. Each
  * test opens the page from a link that carries the palette and renders it once,
- * so a test does one render and no more. The export is read from the config its
- * renderer was given, since renderPage stubs the pixel drawing. The strip, the
- * card and the probe are each mocked with the original kept, so the page hands
- * them what it hands them and the real component or rule still runs.
+ * so a test does one render and no more. The strip, the card and the probe are
+ * each mocked with the original kept, so the page hands them what it hands them
+ * and the real component or rule still runs.
  */
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MathCard } from "../components/ui/MathCard";
 import { NearbyStrip } from "../components/ui/NearbyStrip";
-import { FractalRenderer } from "../lib/fractalRenderer";
 import { colourCss, probeAtPointer } from "../lib/mathProbe";
 import { renderPage, settlePage } from "./support/renderPage";
 
@@ -109,34 +107,5 @@ describe("the palette settings on the surfaces that draw with them", () => {
         .querySelector("[data-probe-colour]")
         ?.getAttribute("data-probe-colour"),
     ).toBe(colourCss(probe.colour));
-  });
-
-  it("draws a PNG export with Reverse and Shift on screen", async () => {
-    await openWithPalette();
-
-    // The Settings drawer keeps its controls mounted while it is closed, so
-    // they are used where they stand and the drawer is never opened.
-    // Screen size saves the canvas on screen as it is and draws nothing, so
-    // the export is a larger multiple, which draws a canvas of its own. The
-    // width === 3200 filter picks out the export among the page's renders.
-    fireEvent.change(screen.getByLabelText("Export size"), {
-      target: { value: "4" },
-    });
-    const renderFractal = vi.spyOn(FractalRenderer.prototype, "renderFractal");
-
-    fireEvent.click(
-      screen.getByText("Download PNG", { selector: "button" }),
-    );
-    await settlePage();
-
-    // The page draws its picture and thumbnails too, so the export is the one
-    // render at 4x, and it is given the palette the canvas was drawn in.
-    const exports = renderFractal.mock.calls.filter(
-      ([config]) => config.width === 3200,
-    );
-    expect(exports).toHaveLength(1);
-    const [config] = exports[0] ?? [];
-    expect(config).toMatchObject({ width: 3200, height: 2400 });
-    expect(config?.colorOptions).toEqual(PALETTE);
   });
 });

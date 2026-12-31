@@ -58,6 +58,7 @@ import {
 import type { ThumbnailLook } from "../lib/placeThumbnails";
 import { downloadFileName } from "../lib/download";
 import { createExportRunner, type ExportState } from "../lib/exportRun";
+import { exportConfig } from "../lib/exportConfig";
 import { exportFileName, exportSizes } from "../lib/exportSize";
 import {
   EXPORT_SHAPES,
@@ -2011,15 +2012,12 @@ export default function Home() {
   // ones captured in the job, when the export was asked for.
   const runExport = useCallback(
     async (job: ExportJob) => {
-      const config: FractalConfig = {
-        bounds: job.bounds,
+      const config = exportConfig(job, {
         maxIterations: effectiveMaxIterations,
-        width: job.width,
-        height: job.height,
         colorScheme,
         colorOptions,
-        ...(trap ? { trap } : {}),
-      };
+        trap,
+      });
 
       await exportRunner.run({
         config,

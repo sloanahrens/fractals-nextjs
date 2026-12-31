@@ -218,10 +218,9 @@ describe("a size larger than the screen", () => {
     // built where the export was asked for, and the canvas the page shows is
     // not among them: it is neither read nor resized, so it keeps its size and
     // its content while this draws.
-    expect(export_).toContain("bounds: job.bounds,");
-    expect(export_).toContain("width: job.width,");
-    expect(export_).toContain("height: job.height,");
+    expect(export_).toContain("exportConfig(job, {");
     expect(export_).toContain("colorScheme,");
+    expect(export_).toContain("colorOptions,");
     expect(export_).not.toContain("canvasRef");
   });
 

@@ -144,7 +144,8 @@ other place, and flies on from there (`wanderVariety.ts`). With reduced motion, 
 fails, the walk steps instead: a small drift from `wander.ts`, and every twelfth step a hop.
 
 **PNG export** draws the view again on a canvas of its own and reports progress
-([exportRun.ts](../src/lib/exportRun.ts)). `exportSize.ts` offers whole multiples of the screen size,
+([exportRun.ts](../src/lib/exportRun.ts)), with the config it draws built by
+`exportConfig.ts`. `exportSize.ts` offers whole multiples of the screen size,
 capped by a memory budget; `exportShape.ts` frames the view in a wallpaper shape without cropping
 it; `download.ts` names the file after the fractal, its centre and its zoom.
 
