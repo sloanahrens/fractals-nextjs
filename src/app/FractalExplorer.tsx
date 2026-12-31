@@ -2274,11 +2274,13 @@ export default function Home() {
     wander.stop();
     void flight.start(settings);
   };
+  // A flight paints the palette the canvas is showing now, which a cycle may
+  // have moved past the view's Shift, so it takes `cycleShiftRef` and not `shift`.
   const flyHere = () => {
     beginFlight({
       view: { centerX, centerY, zoom: zoomLevel },
       type: fractalType, variant, scheme: colorScheme,
-      reverse, shift, trap: trap ?? undefined,
+      reverse, shift: cycleShiftRef.current, trap: trap ?? undefined,
     });
   };
   const flyFromPlace = (place: Place, look: TrapShape | null) => {
@@ -2286,7 +2288,7 @@ export default function Home() {
       view: { centerX: place.centerX, centerY: place.centerY, zoom: clampZoom(place.zoom) },
       type: place.fractal, variant: variantOn(place.fractal, place.variant ?? variant),
       scheme: placeColorScheme(place, colorScheme),
-      reverse, shift, trap: look ?? undefined,
+      reverse, shift: cycleShiftRef.current, trap: look ?? undefined,
     });
   };
   // A finished flight hops with the usual crossfade and flies on from there.
