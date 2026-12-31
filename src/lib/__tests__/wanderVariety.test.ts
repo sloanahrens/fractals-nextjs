@@ -162,13 +162,16 @@ describe("a bag of pairs", () => {
 
 describe("the place a hop chooses", () => {
   it("always belongs to the pair's fractal", () => {
+    let checked = 0;
     for (const seed of [1, 4, 8]) {
       for (const visit of walk(seed, PAIR_COUNT * 2)) {
         if (visit.place !== null) {
+          checked += 1;
           expect(visit.place.fractal).toBe(visit.fractal);
         }
       }
     }
+    expect(checked, "the walk never chose a place to check").toBeGreaterThan(0);
   });
 
   it("is never the place the view is on when the fractal stays", () => {
@@ -176,6 +179,7 @@ describe("the place a hop chooses", () => {
     let state: WanderVarietyState = INITIAL_WANDER_VARIETY;
     let view = START;
     let look: Look = null;
+    let checked = 0;
 
     for (let hop = 0; hop < PAIR_COUNT * 2; hop += 1) {
       const before = view;
@@ -186,6 +190,7 @@ describe("the place a hop chooses", () => {
       if (next.place !== null) {
         view = viewOf(next.place);
         if (next.place.fractal === before.fractal) {
+          checked += 1;
           expect(
             next.place.centerX === before.centerX &&
               next.place.centerY === before.centerY &&
@@ -195,6 +200,10 @@ describe("the place a hop chooses", () => {
         }
       }
     }
+    expect(
+      checked,
+      "the walk never stayed on a fractal while choosing a place",
+    ).toBeGreaterThan(0);
   });
 
   it("carries a variant for a fractal that takes one", () => {
