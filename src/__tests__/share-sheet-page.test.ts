@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 function button(name: string): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
+  return screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
 }
 
 /** Render the page with browser stubs, open Settings, return the recorders. */

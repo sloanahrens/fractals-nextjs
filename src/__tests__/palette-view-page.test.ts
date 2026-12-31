@@ -30,15 +30,15 @@ function pictureRenders(calls: Render[]): Render[] {
 }
 
 function button(name: string): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
+  return screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
 }
 
 function checkbox(name: string): HTMLInputElement {
-  return screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  return screen.getByLabelText(name) as HTMLInputElement;
 }
 
 function shiftSlider(): HTMLInputElement {
-  return screen.getByRole("slider", { name: "Shift" }) as HTMLInputElement;
+  return screen.getByLabelText("Shift") as HTMLInputElement;
 }
 
 function shiftReadout(): string | null | undefined {
