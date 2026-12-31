@@ -44,16 +44,16 @@ async function renderInBrowser(hasSheet: boolean): Promise<void> {
   renderPage();
   await settlePage();
   // The Share button sits in the Settings drawer, which is closed until opened.
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByText("Settings", { selector: "button" }));
 }
 
 describe("the Share button on the rendered page", () => {
   it("is drawn once, beside Copy link and before Copy tour link", async () => {
     await renderInBrowser(true);
 
-    const shares = screen.getAllByRole("button", { name: "Share" });
-    const copy = screen.getByRole("button", { name: "Copy link" });
-    const tour = screen.getByRole("button", { name: "Copy tour link" });
+    const shares = screen.getAllByText("Share", { selector: "button" });
+    const copy = screen.getByText("Copy link", { selector: "button" });
+    const tour = screen.getByText("Copy tour link", { selector: "button" });
 
     expect(shares).toHaveLength(1);
     expect(shares[0].parentElement).toBe(copy.parentElement);
@@ -64,9 +64,9 @@ describe("the Share button on the rendered page", () => {
   it("is not drawn where the browser has no share sheet, and Copy link stands alone", async () => {
     await renderInBrowser(false);
 
-    expect(screen.queryAllByRole("button", { name: "Share" })).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copy tour link" })).toBeTruthy();
+    expect(screen.queryAllByText("Share", { selector: "button" })).toHaveLength(0);
+    expect(screen.getByText("Copy link", { selector: "button" })).toBeTruthy();
+    expect(screen.getByText("Copy tour link", { selector: "button" })).toBeTruthy();
   });
 
   it("is not in the markup the server renders, even where a sheet exists", () => {

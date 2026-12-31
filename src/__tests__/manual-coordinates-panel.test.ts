@@ -19,15 +19,27 @@ const FITTED = [["Min Real", "-1.5"], ["Max Real", "0.5"], ["Min Imaginary", "-0
 
 function openPanel(): void {
   renderPage();
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByText("Settings", { selector: "button" }));
 }
 
 function panel(): HTMLElement {
-  const heading = screen.getByRole("heading", { name: "Manual Coordinates" });
+  const heading = screen.getByText("Manual Coordinates", { selector: "h3" });
   if (heading.parentElement === null) {
     throw new Error("the Manual Coordinates heading has no panel");
   }
   return heading.parentElement;
+}
+
+function message(role: "alert" | "status"): HTMLElement | null {
+  return panel().querySelector(`[role="${role}"]`);
+}
+
+function messageOf(role: "alert" | "status"): HTMLElement {
+  const found = message(role);
+  if (found === null) {
+    throw new Error(`the Manual Coordinates panel has no ${role} message`);
+  }
+  return found;
 }
 
 function box(label: string): HTMLInputElement {
@@ -46,7 +58,7 @@ function enterFitted(): void {
 
 function apply(): void {
   fireEvent.click(
-    within(panel()).getByRole("button", { name: "Apply Coordinates" }),
+    within(panel()).getByText("Apply Coordinates", { selector: "button" }),
   );
 }
 
@@ -61,8 +73,8 @@ function expectMessagePlace(message: HTMLElement): void {
       Node.DOCUMENT_POSITION_FOLLOWING) !==
     0;
   for (const label of BOXES) expect(follows(box(label), message)).toBe(true);
-  const button = within(panel()).getByRole("button", {
-    name: "Apply Coordinates",
+  const button = within(panel()).getByText("Apply Coordinates", {
+    selector: "button",
   });
   expect(follows(message, button)).toBe(true);
 }
@@ -72,11 +84,11 @@ describe("the manual coordinates panel", () => {
     openPanel();
     enter({ "Min Real": "" });
     apply();
-    expectMessagePlace(within(panel()).getByRole("alert"));
+    expectMessagePlace(messageOf("alert"));
 
     enterFitted();
     apply();
-    expectMessagePlace(within(panel()).getByRole("status"));
+    expectMessagePlace(messageOf("status"));
   });
 
   it("refuses an unreadable box and leaves the view unmoved", () => {
@@ -85,10 +97,8 @@ describe("the manual coordinates panel", () => {
     enter({ "Min Real": "" });
     apply();
 
-    expect(within(panel()).getByRole("alert").textContent).toBe(
-      MANUAL_NUMBER_MESSAGE,
-    );
-    expect(within(panel()).queryByRole("status")).toBeNull();
+    expect(messageOf("alert").textContent).toBe(MANUAL_NUMBER_MESSAGE);
+    expect(message("status")).toBeNull();
     expect(canvasLabel()).toBe(before);
   });
 
@@ -98,10 +108,8 @@ describe("the manual coordinates panel", () => {
     enterFitted();
     apply();
 
-    expect(within(panel()).getByRole("status").textContent).toBe(
-      MANUAL_FITTED_MESSAGE,
-    );
-    expect(within(panel()).queryByRole("alert")).toBeNull();
+    expect(messageOf("status").textContent).toBe(MANUAL_FITTED_MESSAGE);
+    expect(message("alert")).toBeNull();
     expect(canvasLabel()).not.toBe(before);
     expect(canvasLabel()).toContain("centre real -0.5, imaginary 0");
   });
@@ -110,19 +118,19 @@ describe("the manual coordinates panel", () => {
     openPanel();
     enter({ "Min Real": "" });
     apply();
-    expect(within(panel()).getByRole("alert")).toBeTruthy();
+    expect(message("alert")).toBeTruthy();
 
     enter({ "Max Real": "0.5" });
-    expect(within(panel()).queryByRole("alert")).toBeNull();
+    expect(message("alert")).toBeNull();
   });
 
   it("clears the fitted note when a box is edited", () => {
     openPanel();
     enterFitted();
     apply();
-    expect(within(panel()).getByRole("status")).toBeTruthy();
+    expect(message("status")).toBeTruthy();
 
     enter({ "Max Real": "0.6" });
-    expect(within(panel()).queryByRole("status")).toBeNull();
+    expect(message("status")).toBeNull();
   });
 });
