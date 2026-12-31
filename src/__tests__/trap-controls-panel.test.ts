@@ -287,7 +287,7 @@ describe("what carries the trap", () => {
   it("an export is drawn in it", () => {
     const run = functionBody(PAGE, "runExport");
 
-    expect(run).toContain("...(trap ? { trap } : {}),");
+    expect(run).toMatch(/exportConfig\(job, \{[^}]*\btrap,\s*\}\)/);
     expect(PAGE).toMatch(
       /\[\s*effectiveMaxIterations,\s*colorScheme,\s*colorOptions,\s*trap,\s*fractalKind,\s*exportRunner,\s*\]/,
     );
