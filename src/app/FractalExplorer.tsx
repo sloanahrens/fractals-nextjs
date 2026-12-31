@@ -866,12 +866,24 @@ export default function Home() {
   }, [bounds]);
 
   // Put a finished flight's last key view on the page; the bounds ref goes first.
+  // A flight draws only on its own canvas, so a view it moved to is copied onto
+  // the page here: the crossfade and a pause both read the page, not the flight.
   const leaveFlight = useCallback((last: WanderView | null) => {
     flyingRef.current = false;
     setFlying(false);
     if (last !== null) {
       const zoom = clampZoom(last.zoom);
-      boundsRef.current = calculateZoomBounds(last.centerX, last.centerY, zoom);
+      const next = calculateZoomBounds(last.centerX, last.centerY, zoom);
+      const from = boundsRef.current;
+      const moved =
+        next.minReal !== from.minReal ||
+        next.maxReal !== from.maxReal ||
+        next.minImaginary !== from.minImaginary ||
+        next.maxImaginary !== from.maxImaginary;
+      const flightCanvas = flightCanvasRef.current;
+      const pageCanvas = canvasRef.current;
+      if (moved && flightCanvas && pageCanvas) pageCanvas.getContext("2d")?.drawImage(flightCanvas, 0, 0);
+      boundsRef.current = next;
       setCenterX(last.centerX);
       setCenterY(last.centerY);
       setZoomLevel(zoom);

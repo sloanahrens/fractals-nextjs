@@ -289,3 +289,59 @@ describe("the flight's palette while colors cycle", () => {
     expect((flightMock.handle.start.mock.calls[1][0] as FlightSettings).shift).toBe(first);
   });
 });
+
+describe("the picture when a flight ends or pauses", () => {
+  const crossfade = () => document.querySelectorAll('canvas[aria-hidden="true"]')[1] as HTMLCanvasElement;
+  // Each canvas gets a copy of the shared context with its own drawImage spy, so the two draws can be told apart.
+  function spyDraws() {
+    const pageDraw = vi.fn();
+    const fadeDraw = vi.fn();
+    const pageContext = picture().getContext("2d") as CanvasRenderingContext2D;
+    const fadeContext = crossfade().getContext("2d") as CanvasRenderingContext2D;
+    vi.spyOn(picture(), "getContext").mockReturnValue({ ...pageContext, drawImage: pageDraw } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(crossfade(), "getContext").mockReturnValue({ ...fadeContext, drawImage: fadeDraw } as unknown as CanvasRenderingContext2D);
+    return { pageDraw, fadeDraw };
+  }
+
+  it("puts the flight's last frame on the page before the crossfade copies the page", async () => {
+    await turnWalkOn();
+    const { pageDraw, fadeDraw } = spyDraws();
+
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+
+    expect(pageDraw).toHaveBeenCalledWith(overlay(), 0, 0);
+    expect(pageDraw.mock.invocationCallOrder[0]).toBeLessThan(fadeDraw.mock.invocationCallOrder[0]);
+  });
+
+  it("puts the flight's frame on the page when a wheel pauses a flight that has moved", async () => {
+    flightMock.handle.stop.mockReturnValue(LAST);
+    await turnWalkOn();
+    const { pageDraw } = spyDraws();
+
+    fireEvent.wheel(window, { deltaY: -100 });
+    expect(pageDraw).toHaveBeenCalledWith(overlay(), 0, 0);
+  });
+
+  it.each([
+    ["the flight's own start view", () => (flightMock.handle.start.mock.calls[0][0] as FlightSettings).view],
+    ["no view", () => null],
+  ])("copies nothing to the page when a pause lands on %s", async (_, view) => {
+    await turnWalkOn();
+    const { pageDraw } = spyDraws();
+    flightMock.handle.stop.mockReturnValue(view());
+
+    fireEvent.wheel(window, { deltaY: -100 });
+    expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
+    expect(pageDraw).not.toHaveBeenCalledWith(overlay(), 0, 0);
+  });
+
+  it("does not throw when the page has no 2D context to copy onto", async () => {
+    flightMock.handle.stop.mockReturnValue(LAST);
+    await turnWalkOn();
+    vi.spyOn(picture(), "getContext").mockReturnValue(null);
+
+    expect(() => fireEvent.wheel(window, { deltaY: -100 })).not.toThrow();
+    expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
+  });
+});
