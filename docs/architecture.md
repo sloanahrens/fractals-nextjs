@@ -64,7 +64,7 @@ writes to a file, a database or another service.
 `"use client"`: it owns every value a picture is made of — fractal, variant, centre, zoom, colour
 scheme, iterations, orbit trap, open dialogs — and the effects that build the renderer, attach
 navigation, redraw at preview or full quality, cycle colours, and fade the controls
-([FractalExplorer.tsx](../src/app/FractalExplorer.tsx)). The Manual Coordinates panel's state (its four boxes, their message and Apply) is in the `useManualCoordinates` hook ([useManualCoordinates.ts](../src/components/ui/useManualCoordinates.ts)), which the page calls for what a good Apply does to the view.
+([FractalExplorer.tsx](../src/app/FractalExplorer.tsx)). The Manual Coordinates panel's state (its four boxes, their message and Apply) is in the `useManualCoordinates` hook ([useManualCoordinates.ts](../src/components/ui/useManualCoordinates.ts)), which the page calls for what a good Apply does to the view. The Julia boxes' state (the Real and Imaginary text, their error and the sync to a custom constant) is in the `useJuliaInputs` hook ([useJuliaInputs.ts](../src/components/ui/useJuliaInputs.ts)).
 
 The `api/` directory holds the route handlers: `health` answers that the server is up
 ([health route](../src/app/api/health/route.ts)); `version` reads the deployment's own environment
