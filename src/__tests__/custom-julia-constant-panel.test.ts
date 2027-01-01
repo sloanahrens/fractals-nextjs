@@ -15,7 +15,8 @@
  * The source-reading assertions this replaces had no user-visible behaviour
  * (statement order inside `editJuliaInput` and `handleVariantSelect`, the sync
  * effect's body, and JSX order), so they were dropped; each remaining claim is
- * checked against the rendered page.
+ * checked against the rendered page. `editJuliaInput` is in the `useJuliaInputs`
+ * hook, and the page calls it there.
  */
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

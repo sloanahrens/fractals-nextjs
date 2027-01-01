@@ -79,7 +79,6 @@ import {
   CUSTOM_OPTION_LABEL,
   CUSTOM_OPTION_VALUE,
   isCustomJuliaConstant,
-  parseCustomConstantInput,
 } from "../lib/customConstantInput";
 import {
   JULIA_CONSTANTS,
@@ -195,6 +194,7 @@ import { Slider } from "../components/ui/Slider";
 import { Checkbox } from "../components/ui/Checkbox";
 import { Select } from "../components/ui/Select";
 import { Input } from "../components/ui/Input";
+import { useJuliaInputs } from "../components/ui/useJuliaInputs";
 import { Button } from "../components/ui/Button";
 import { PresetSelector } from "../components/ui/PresetSelector";
 import { CenterControls } from "../components/ui/CenterControls";
@@ -452,29 +452,6 @@ export default function Home() {
     DEFAULT_VIEW_LINK_UPDATES.fractalType,
   );
   const [variant, setVariant] = useState(DEFAULT_VIEW_LINK_UPDATES.variant);
-
-  // The Real and Imaginary boxes of a custom constant hold what the user typed,
-  // so a half-typed "0." is not rewritten under their fingers. They follow the
-  // constant when it moves for any other reason — a link, a saved view, the
-  // select — by adjusting during the render that sees a new name, the way the
-  // coordinate boxes follow the bounds. A name the boxes themselves produced is
-  // recorded as synced where it is set, which is what keeps them from being
-  // rewritten to its canonical spelling.
-  const [juliaRealText, setJuliaRealText] = useState("");
-  const [juliaImaginaryText, setJuliaImaginaryText] = useState("");
-  const [juliaInputError, setJuliaInputError] = useState<string | null>(null);
-  const [syncedVariant, setSyncedVariant] = useState(variant);
-  if (syncedVariant !== variant) {
-    setSyncedVariant(variant);
-    const point = isCustomJuliaConstant(variant)
-      ? parseJuliaConstant(variant)
-      : null;
-    if (point !== null) {
-      setJuliaRealText(String(point.real));
-      setJuliaImaginaryText(String(point.imaginary));
-    }
-    setJuliaInputError(null);
-  }
 
   const fractalKind = useMemo(
     () => resolveFractalKind(fractalType, variant),
@@ -1753,29 +1730,10 @@ export default function Home() {
     wander.notifyActivity();
   };
 
-  // Typing in either box. A readable pair goes to the same handler the select
-  // uses; anything else says why and leaves the constant, and so the picture,
-  // as it was.
-  const editJuliaInput = (field: "real" | "imaginary", text: string) => {
-    const realText = field === "real" ? text : juliaRealText;
-    const imaginaryText = field === "imaginary" ? text : juliaImaginaryText;
-
-    if (field === "real") setJuliaRealText(text);
-    else setJuliaImaginaryText(text);
-
-    const result = parseCustomConstantInput(realText, imaginaryText);
-    if ("error" in result) {
-      setJuliaInputError(result.error);
-      return;
-    }
-
-    setJuliaInputError(null);
-    // The same point written another way ("0.50" for "0.5") is not a new
-    // constant, and a new constant would reframe the view.
-    if (result.constant === variant) return;
-    setSyncedVariant(result.constant);
-    handleVariantChange(result.constant);
-  };
+  // The Real and Imaginary boxes are in useJuliaInputs; a readable pair reaches
+  // the same handler the select uses.
+  const { juliaRealText, juliaImaginaryText, juliaInputError, editJuliaInput } =
+    useJuliaInputs({ variant, onConstant: handleVariantChange });
 
   // The Julia map, which is drawn under the constant controls for Julia alone:
   // the map of constants is the Mandelbrot set's parameter plane, and only the
