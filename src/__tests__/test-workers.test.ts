@@ -31,10 +31,10 @@ describe("the unit test run", () => {
     expect(config.test?.testTimeout).toBe(2500);
   });
 
-  it("runs the suite in worker threads with isolation left on", async () => {
+  it("runs the suite in the default pool with isolation left on", async () => {
     const config = await loadConfig();
 
-    expect(config.test?.pool).toBe("threads");
+    expect(config.test?.pool).toBeUndefined();
     expect(config.test?.isolate).not.toBe(false);
   });
 });
