@@ -32,7 +32,6 @@ import {
 import { RenderQuality, RenderQualityDecider } from "../lib/renderQuality";
 import {
   ZOOM_SLIDER_STEP,
-  formatCoordinate,
   sliderToZoom,
   zoomToSlider,
 } from "../lib/zoomScale";
@@ -95,12 +94,6 @@ import {
   MIN_WANDER_INTERVAL_SECONDS,
   WanderController,
 } from "../lib/wanderController";
-import {
-  MANUAL_FITTED_MESSAGE,
-  checkManualBounds,
-  hasBaseAspect,
-  readManualCoordinate,
-} from "../lib/manualBounds";
 import { opensHelpShortcut } from "../lib/helpEntries";
 import { pageKeyAction } from "../lib/pageKeys";
 import { Journey, historyButtons } from "../lib/journey";
@@ -234,6 +227,7 @@ import { LOOK_PILL_MAX_WIDTH } from "../lib/lookControl";
 import { useWanderNudge } from "../components/ui/useWanderNudge";
 import { useFlight, type FlightSettings } from "../components/ui/useFlight";
 import { useIdleVisibility } from "../components/ui/useIdleVisibility";
+import { useManualCoordinates } from "../components/ui/useManualCoordinates";
 import { CHROME_FADE_MS } from "../lib/idleFade";
 import { DEFAULT_FLIGHT_SPEED, type FlightSpeed } from "../lib/flightPlayer";
 
@@ -247,14 +241,6 @@ const SPEED_BUTTON_CLASSES =
   "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
 const SPEED_PRESSED = "bg-gray-900 text-white";
 const SPEED_RESTING = "bg-gray-100 text-gray-700 hover:bg-gray-200";
-
-// The four manual coordinate boxes. A field is present only once the user has
-// typed in it; while it is absent the box shows the current view.
-type ManualField = "minReal" | "maxReal" | "minImaginary" | "maxImaginary";
-
-// What the coordinate panel has to say after an Apply: why it could not run, or
-// what it did with a box of another shape than the view.
-type ManualMessage = { kind: "error" | "note"; text: string };
 
 // What the Copy link button has to say. Idle is empty rather than absent, so
 // the status region is in the page before it speaks — a screen reader announces
@@ -590,48 +576,6 @@ export default function Home() {
       playlistRef.current = stopPlaylist(playlistRef.current);
     }
   }, []);
-
-  // Manual coordinate inputs. Only text the user typed is held here, so a box
-  // that has not been touched reads straight off the view and Apply reuses the
-  // view's own float64 rather than the rounded text on screen.
-  const [manualDraft, setManualDraft] = useState<
-    Partial<Record<ManualField, string>>
-  >({});
-  // The message belongs to a draft: typing in a box replaces what the last
-  // Apply said, and Apply itself always says something, so there is no third
-  // event to clear it on. A view that moves underneath an untouched panel
-  // leaves the text alone until the next Apply, which is the earliest moment
-  // the message can describe the boxes again.
-  const [manualMessage, setManualMessage] = useState<ManualMessage | null>(
-    null,
-  );
-
-  // The boxes mirror the current view until the user edits them, so they
-  // resync whenever the view moves (zoom/pan, preset, reset). Adjusting the
-  // state during the render that sees the new bounds is the documented
-  // alternative to a sync effect:
-  // https://react.dev/reference/react/useState#storing-information-from-previous-renders
-  const [syncedBounds, setSyncedBounds] = useState(bounds);
-  if (syncedBounds !== bounds) {
-    setSyncedBounds(bounds);
-    setManualDraft({});
-  }
-
-  const manualText = (field: ManualField, value: number): string =>
-    manualDraft[field] ?? formatCoordinate(value);
-
-  // What Apply should use for a box: exactly what was typed, or the view's own
-  // value when the box still shows the view.
-  const manualValue = (field: ManualField, fallback: number): number => {
-    const typed = manualDraft[field];
-    return typed === undefined ? fallback : readManualCoordinate(typed);
-  };
-
-  const editManualCoordinate = (field: ManualField, value: string) => {
-    setManualDraft((draft) => ({ ...draft, [field]: value }));
-    setManualMessage(null);
-    setCurrentPreset("");
-  };
 
   /**
    * The link of the view the last finished full render left on the canvas,
@@ -1731,38 +1675,20 @@ export default function Home() {
     effectiveMaxIterations,
   ]);
 
-  // Helper functions for manual coordinate input
-  const applyManualCoordinates = () => {
-    const checked = checkManualBounds({
-      minReal: manualValue("minReal", bounds.minReal),
-      maxReal: manualValue("maxReal", bounds.maxReal),
-      minImaginary: manualValue("minImaginary", bounds.minImaginary),
-      maxImaginary: manualValue("maxImaginary", bounds.maxImaginary),
+  // The panel's state is in useManualCoordinates; the page says what a good Apply does.
+  const { manualText, editManualCoordinate, applyManualCoordinates, manualMessage } =
+    useManualCoordinates({
+      bounds,
+      onApply: (view) => {
+        beginJump();
+        setCenterX(view.centerX);
+        setCenterY(view.centerY);
+        setZoomLevel(view.scale);
+        setCurrentPreset("");
+        wander.notifyActivity();
+      },
+      onEdit: () => setCurrentPreset(""),
     });
-
-    if (!checked.ok) {
-      setManualMessage({ kind: "error", text: checked.messages.join(" ") });
-      return;
-    }
-
-    // Calculate center and zoom from manual bounds
-    const view = boundsToView(checked.bounds);
-
-    beginJump();
-    setCenterX(view.centerX);
-    setCenterY(view.centerY);
-    setZoomLevel(view.scale);
-    setCurrentPreset("");
-    // A box of another shape is fitted to the view rather than refused — the
-    // width is what survives, around the box's own centre — and the panel says
-    // so, because nothing on screen would show what happened to the rest.
-    setManualMessage(
-      hasBaseAspect(checked.bounds)
-        ? null
-        : { kind: "note", text: MANUAL_FITTED_MESSAGE },
-    );
-    wander.notifyActivity();
-  };
 
   // Put a view on screen without touching anything else. Both ways of choosing
   // a fractal go through here, so neither can leave the sliders showing a view
