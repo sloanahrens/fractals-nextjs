@@ -191,7 +191,7 @@ describe("the draw", () => {
 describe("Reverse, Shift, the scheme and cycling inside a trap", () => {
   it("cycling repaints from the kept distances: its frame passes the trap, and restarts when it changes", () => {
     const start = PAGE.indexOf("const cycleLoopMs = ");
-    const loop = PAGE.slice(start, PAGE.indexOf("// Helper functions for manual", start));
+    const loop = PAGE.slice(start, PAGE.indexOf("// Put a view on screen", start));
 
     expect(loop).toMatch(
       /renderer\.recolour\(\s*colorScheme,\s*effectiveMaxIterations,\s*\{ reverse, shift: next \},\s*trap \?\? undefined,\s*\)/,
