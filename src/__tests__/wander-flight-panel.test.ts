@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlightSettings, UseFlightOptions } from "../components/ui/useFlight";
 import { FractalRenderer } from "../lib/fractalRenderer";
 import type { WanderView } from "../lib/wander";
+import { decodeView } from "../lib/viewLink";
 import { viewLinkUpdatesFrom } from "../lib/viewLinkState";
 import { renderPage, settlePage } from "./support/renderPage";
 
@@ -406,5 +407,112 @@ describe("the picture when a flight ends or pauses", () => {
 
     expect(() => fireEvent.wheel(window, { deltaY: -100 })).not.toThrow();
     expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the flight's link", () => {
+  it("gives every flight a whole-number seed, and two flights different ones", async () => {
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.25).mockReturnValueOnce(0.75);
+    await turnWalkOn();
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
+    const seeds = flightMock.handle.start.mock.calls.map(
+      (call) => (call[0] as FlightSettings).seed,
+    );
+    expect(seeds).toEqual([1073741824, 3221225472]);
+  });
+
+  it("copies the remembered start, seed and speed after a pause", async () => {
+    const copied: string[] = [];
+    const clipboard = Object.getPrototypeOf(navigator.clipboard) as Clipboard;
+    vi.spyOn(clipboard, "writeText").mockImplementation(async (text) => {
+      copied.push(String(text));
+    });
+    window.location.hash = "#v=1&f=julia&k=Dendrite&x=-0.5&y=0.25&z=3&s=fire&r=1&o=0.25&m=circle&i=250&w=800&h=600";
+    renderPage();
+    await settlePage();
+    fireEvent.click(autoWander());
+    const start = flightMock.handle.start.mock.calls[0][0] as FlightSettings;
+    flightMock.handle.stop.mockReturnValue(LAST);
+    fireEvent.wheel(window, { deltaY: -100 });
+    await settlePage();
+    expect(address().centerX).toBeCloseTo(LAST.centerX);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const speeds = screen.getByRole("group", { name: "Flight speed" });
+    fireEvent.click(within(speeds).getByRole("button", { name: "Fast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy flight link" }));
+    await settlePage();
+
+    expect(copied).toHaveLength(1);
+    const url = new URL(copied[0]);
+    expect(url.origin).toBe(window.location.origin);
+    expect(url.pathname).toBe(window.location.pathname);
+    const link = decodeView(url.search.slice(1));
+    expect(link).toMatchObject({
+      fractalType: start.type,
+      variant: start.variant,
+      centerX: start.view.centerX,
+      centerY: start.view.centerY,
+      zoomLevel: start.view.zoom,
+      colorScheme: start.scheme,
+      reverse: start.reverse,
+      shift: start.shift,
+      trap: start.trap,
+      autoIterationsOn: false,
+      maxIterations: 250,
+      canvasWidth: 800,
+      canvasHeight: 600,
+      flight: { seed: start.seed, speed: "medium" },
+    });
+    expect(link.zoomLevel).not.toBeCloseTo(LAST.zoom);
+    expect(screen.getByText("Link copied")).toBeTruthy();
+  });
+
+  it("replaces the remembered start when a later flight begins", async () => {
+    const copied: string[] = [];
+    const clipboard = Object.getPrototypeOf(navigator.clipboard) as Clipboard;
+    vi.spyOn(clipboard, "writeText").mockImplementation(async (text) => {
+      copied.push(String(text));
+    });
+    await turnWalkOn();
+    const first = flightMock.handle.start.mock.calls[0][0] as FlightSettings;
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
+    const second = flightMock.handle.start.mock.calls[1][0] as FlightSettings;
+    expect(second.seed).not.toBe(first.seed);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy flight link" }));
+    await settlePage();
+
+    const link = decodeView(new URL(copied[0]).search.slice(1));
+    expect(link).toMatchObject({
+      fractalType: second.type,
+      centerX: second.view.centerX,
+      centerY: second.view.centerY,
+      zoomLevel: second.view.zoom,
+      flight: { seed: second.seed, speed: "medium" },
+    });
+    expect(link.flight?.seed).not.toBe(first.seed);
+  });
+
+  it("shows no Copy flight link before any flight has started", async () => {
+    renderPage();
+    await settlePage();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole("button", { name: "Copy flight link" })).toBeNull();
+  });
+
+  it("hides Copy flight link under reduced motion", async () => {
+    const change = motionQuery(false);
+    await turnWalkOn();
+    change(true);
+    await settlePage();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole("button", { name: "Copy flight link" })).toBeNull();
   });
 });

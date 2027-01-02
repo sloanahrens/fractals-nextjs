@@ -261,6 +261,21 @@ const COPY_MESSAGES = {
  */
 const COPY_TOUR_HINT = "Visit a couple of places first";
 
+/**
+ * A fresh whole-number flight seed from a random source returning [0, 1).
+ * Module level so the component calls no random source itself; the source is
+ * a parameter so a test can pin the draw.
+ */
+function newFlightSeed(random: () => number = Math.random): number {
+  return Math.floor(random() * 0x100000000);
+}
+
+/** Where the latest flight began: its settings with the seed, and its speed then. */
+interface FlightStart {
+  settings: FlightSettings & { seed: number };
+  speed: FlightSpeed;
+}
+
 // What the Copy link button last did, and — for the manual case, where the
 // clipboard would not take the URL — the URL to copy by hand and the view it
 // is of, so a view that moves on takes the offer away with it.
@@ -516,6 +531,8 @@ export default function Home() {
   const flightBrokenRef = useRef(false);
   // The speed the next flight starts at and a running one moves to. Not kept between visits.
   const [flightSpeed, setFlightSpeed] = useState<FlightSpeed>(DEFAULT_FLIGHT_SPEED);
+  // Where the latest flight began, kept through a pause for Copy flight link.
+  const [flightStart, setFlightStart] = useState<FlightStart | null>(null);
   // The page's mirror of `flightBrokenRef`, so the Settings card redraws when a flight falls back to stepping.
   const [flightFallen, setFlightFallen] = useState(false);
   const flight = useFlight({ canvas: flightCanvasRef, speed: flightSpeed, onDone: handleFlightDone, onError: handleFlightError });
@@ -1074,7 +1091,7 @@ export default function Home() {
   // palette on the canvas is what a link the visitor makes carries, and while
   // the palette is cycling those are two points of the turn rather than one.
   const viewLinkFor = useCallback(
-    (shiftValue: number) => {
+    (shiftValue: number, start?: FlightStart) => {
       // A link made on a wide window leaves out its 1200 x 900 default, so a
       // narrower screen opens on its own default; passing a size the codec
       // does not offer (0) omits both keys. A server render has no window, so
@@ -1088,6 +1105,27 @@ export default function Home() {
         windowDefault.width === 1200 &&
         canvasWidth === windowDefault.width &&
         canvasHeight === windowDefault.height;
+
+      // A flight's link names where it started, not the view on screen now.
+      if (start !== undefined) {
+        const { settings, speed } = start;
+        return encodeView({
+          fractalType: settings.type,
+          variant: settings.variant,
+          centerX: settings.view.centerX,
+          centerY: settings.view.centerY,
+          zoomLevel: settings.view.zoom,
+          colorScheme: settings.scheme,
+          reverse: settings.reverse,
+          shift: settings.shift,
+          trap: settings.trap ?? null,
+          autoIterationsOn,
+          maxIterations,
+          canvasWidth: omitsSize ? 0 : canvasWidth,
+          canvasHeight: omitsSize ? 0 : canvasHeight,
+          flight: { seed: settings.seed, speed },
+        });
+      }
 
       return encodeView({
         fractalType,
@@ -1394,6 +1432,13 @@ export default function Home() {
       copyLinkUrl(window.location.origin, window.location.pathname, link),
     );
   }, [copyUrl, viewLinkFor, writeViewLink]);
+
+  // Copy flight link: the remembered start, without moving the address bar.
+  const handleCopyFlightLink = useCallback(() => {
+    if (flightStart === null) return;
+    const link = viewLinkFor(cycleShiftRef.current, flightStart);
+    copyUrl(copyLinkUrl(window.location.origin, window.location.pathname, link));
+  }, [copyUrl, flightStart, viewLinkFor]);
 
   // Whether this browser opens a share sheet at all. It is read after mounting
   // and never while rendering — the server snapshot says no and the client
@@ -2185,11 +2230,13 @@ export default function Home() {
 
   // Start a flight on the overlay; the page's own view state stays put.
   const beginFlight = (settings: FlightSettings) => {
+    const started = { ...settings, seed: newFlightSeed() };
     if (flightCanvasRef.current) Object.assign(flightCanvasRef.current, { width: canvasWidth, height: canvasHeight });
     flyingRef.current = true;
     setFlying(true);
     wander.stop();
-    void flight.start(settings);
+    void flight.start(started);
+    setFlightStart({ settings: started, speed: flightSpeed });
   };
   // A flight paints the palette the canvas is showing now, which a cycle may
   // have moved past the view's Shift, so it takes `cycleShiftRef` and not `shift`.
@@ -3194,6 +3241,11 @@ export default function Home() {
                   </p>
                 )}
               </>
+            )}
+            {!reducedMotion && flightStart !== null && (
+              <Button onClick={handleCopyFlightLink} variant="secondary" size="sm">
+                Copy flight link
+              </Button>
             )}
           </div>
         </div>
