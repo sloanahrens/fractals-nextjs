@@ -1077,12 +1077,14 @@ export default function Home() {
     (shiftValue: number) => {
       // A link made on a wide window leaves out its 1200 x 900 default, so a
       // narrower screen opens on its own default; passing a size the codec
-      // does not offer (0) omits both keys.
-      const windowDefault = defaultCanvasSize(
-        window.innerWidth,
-        window.innerHeight,
-      );
+      // does not offer (0) omits both keys. A server render has no window, so
+      // it omits nothing and encodes the size the canvas holds.
+      const windowDefault =
+        typeof window === "undefined"
+          ? null
+          : defaultCanvasSize(window.innerWidth, window.innerHeight);
       const omitsSize =
+        windowDefault !== null &&
         windowDefault.width === 1200 &&
         canvasWidth === windowDefault.width &&
         canvasHeight === windowDefault.height;
