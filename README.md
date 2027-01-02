@@ -39,7 +39,8 @@ This repository is one part of Gas Town, the system that runs, lands and deploys
   click, or Enter on a tile, flies there.
 - **Surprise me, Tour and Auto-wander** — a random nearby place, a screensaver
   that hops from place to place, and a walk that flies from place to place by
-  itself, at a speed you choose (with reduced motion it steps instead).
+  itself, at a speed you choose (with reduced motion it steps instead). A flight
+  link replays the same path, as long as the app's path rules are unchanged.
 - **Math card** — the rule, the setting and the view's numbers as native MathML,
   with a live probe of the point under the pointer and a plot of its orbit. The
   mathematics of every fractal is data in `src/lib/fractalMath.ts`.

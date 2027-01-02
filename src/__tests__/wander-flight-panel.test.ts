@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 // Auto-wander flying on the page, with the flight hook mocked.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlightSettings, UseFlightOptions } from "../components/ui/useFlight";
 import { FractalRenderer } from "../lib/fractalRenderer";
+import { HELP_SECTIONS } from "../lib/helpEntries";
 import type { WanderView } from "../lib/wander";
 import { decodeView } from "../lib/viewLink";
 import { viewLinkUpdatesFrom } from "../lib/viewLinkState";
@@ -514,5 +517,95 @@ describe("the flight's link", () => {
     await settlePage();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.queryByRole("button", { name: "Copy flight link" })).toBeNull();
+  });
+});
+
+describe("a flight link", () => {
+  const LINK = "#v=1&f=julia&k=Dendrite&x=-0.5&y=0.25&z=3&s=fire&r=1&o=0.25&m=circle&i=250&w=800&h=600&fly=12345&sp=fast";
+  const link = decodeView(LINK);
+  const started = (index = 0) => flightMock.handle.start.mock.calls[index][0] as FlightSettings;
+  const arrive = (fragment: string) => act(() => {
+    window.history.replaceState(null, "", fragment);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  it("starts one flight from the link's view, seed and speed, and says Wandering", async () => {
+    window.location.hash = LINK;
+    renderPage();
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+    expect(started()).toMatchObject({
+      view: { centerX: link.centerX, centerY: link.centerY, zoom: link.zoomLevel },
+      type: link.fractalType, variant: link.variant, scheme: link.colorScheme,
+      reverse: link.reverse, shift: link.shift, trap: link.trap,
+      seed: link.flight?.seed, speed: link.flight?.speed,
+    });
+    expect(options().speed).toBe("fast");
+    expect(autoWander().textContent).toBe("Wandering");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(within(screen.getByRole("group", { name: "Flight speed" })).getByRole("button", { name: "Fast" }).getAttribute("aria-pressed")).toBe("true");
+  });
+  it("shows the link's view and starts nothing under reduced motion", async () => {
+    setReducedMotion(true);
+    window.location.hash = LINK;
+    renderPage();
+    await settlePage();
+    expect(flightMock.handle.start).not.toHaveBeenCalled();
+    expect(address()).toMatchObject({ fractalType: link.fractalType, variant: link.variant, centerX: link.centerX, centerY: link.centerY, zoomLevel: link.zoomLevel, colorScheme: link.colorScheme, reverse: link.reverse, shift: link.shift, trap: link.trap });
+    expect(autoWander().textContent).toBe("Auto-wander");
+  });
+  it("starts its flight when a hashchange brings a flight link", async () => {
+    renderPage();
+    await settlePage();
+    arrive(LINK);
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+    expect(started().seed).toBe(link.flight?.seed);
+    expect(started().speed).toBe(link.flight?.speed);
+    expect(autoWander().textContent).toBe("Wandering");
+  });
+  it("shows the view and starts nothing in a hidden tab", async () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    window.location.hash = LINK;
+    renderPage();
+    await settlePage();
+    expect(flightMock.handle.start).not.toHaveBeenCalled();
+    expect(address().fractalType).toBe(link.fractalType);
+  });
+  it("starts no flight from a link after a flight failed on this page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderPage();
+    await settlePage();
+    fireEvent.click(autoWander());
+    await act(async () => options().onError(new Error("no worker")));
+    arrive(LINK);
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(1);
+  });
+  it("does not fly a fragment that asks for a tour", async () => {
+    window.location.hash = `${LINK}&tour=1`;
+    renderPage();
+    await settlePage();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(flightMock.handle.start).not.toHaveBeenCalled();
+  });
+  it("hops and flies on when the link's flight ends", async () => {
+    window.location.hash = LINK;
+    renderPage();
+    await settlePage();
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
+    expect(started(1).seed).not.toBe(link.flight?.seed);
+    expect(autoWander().textContent).toBe("Wandering");
+  });
+});
+
+describe("the flight link's docs", () => {
+  it("are in the Auto-wander help and the README", () => {
+    const wander = HELP_SECTIONS.find((section) => section.title === "Auto-wander");
+    const entry = wander?.entries.find((candidate) => candidate.keys === "Flight link");
+    expect(entry?.action).toMatch(/flight replays.*path rules are unchanged/i);
+    const readme = readFileSync(join(__dirname, "..", "..", "README.md"), "utf8");
+    expect(readme.replace(/\s+/g, " ")).toContain("A flight link replays the same path, as long as the app's path rules are unchanged.");
   });
 });
