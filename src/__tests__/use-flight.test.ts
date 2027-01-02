@@ -328,4 +328,53 @@ describe("useFlight", () => {
     expect(mounted.client.stopped).toBe(true);
     expect(mounted.onError).not.toHaveBeenCalled();
   });
+
+  it("two flights from the same settings and seed request the same views, and another seed different ones", async () => {
+    const fly = async (seed: number) => {
+      const mounted = mount();
+      await mounted.result.current.start({ ...SETTINGS, seed });
+      await settle();
+      for (let i = 0; i <= 4; i++) {
+        mounted.clock.frame(i * 2000);
+        await settle();
+      }
+      const views = mounted.client.requests.map((request) => request.view);
+      cleanup();
+      return views;
+    };
+
+    const first = await fly(1234);
+    const second = await fly(1234);
+    const other = await fly(5678);
+
+    expect(first.length).toBeGreaterThan(3);
+    expect(second).toEqual(first);
+    expect(other).not.toEqual(first);
+  });
+
+  it("a speed in the settings sets that flight's move length and key-frame count", async () => {
+    const mounted = mount({ speed: "fast" });
+    await mounted.result.current.start({ ...SETTINGS, speed: "slow" });
+    await settle();
+    mounted.clock.frame(0);
+    await settle();
+    expect(mounted.client.requests).toHaveLength(3);
+
+    // A slow move lasts 3 s, not the fast option's 1.5 s.
+    mounted.clock.frame(2000);
+    await settle();
+    expect(mounted.client.requests).toHaveLength(3);
+    mounted.clock.frame(3000);
+    await settle();
+    expect(mounted.client.requests).toHaveLength(4);
+
+    // Slow: 10 moves of 3 s each, so the start view plus 10 key frames.
+    for (let i = 2; i <= 10; i++) {
+      mounted.clock.frame(i * 3000);
+      await settle();
+    }
+    expect(mounted.client.requests).toHaveLength(11);
+    expect(mounted.onDone).toHaveBeenCalledTimes(1);
+    expect(mounted.onError).not.toHaveBeenCalled();
+  });
 });

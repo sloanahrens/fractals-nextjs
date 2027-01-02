@@ -8,6 +8,7 @@ import type { Frame, FrameRequest } from "../../lib/flightFrame";
 import { type Heading, nextKeyView } from "../../lib/flightPath";
 import { DEFAULT_FLIGHT_SPEED, type FlightControl, type FlightSpeed, playFlight } from "../../lib/flightPlayer";
 import { resolveFractalKind } from "../../lib/fractalTypes";
+import { seededRng } from "../../lib/seededRng";
 import type { Rng, WanderView } from "../../lib/wander";
 import type { ColorScheme, TrapShape } from "../../types/fractal";
 
@@ -21,6 +22,8 @@ export interface FlightSettings {
   reverse: boolean;
   shift: number;
   trap?: TrapShape;
+  seed?: number; // replays the same key views from the same start
+  speed?: FlightSpeed; // the speed the flight starts at, which fixes its key-frame count
 }
 
 export interface UseFlightOptions {
@@ -91,6 +94,8 @@ export function useFlight(options: UseFlightOptions): FlightHandle {
 
   const start = useCallback(async (settings: FlightSettings): Promise<void> => {
     const config = { ...DEFAULTS, ...latest.current };
+    const rng = settings.seed === undefined ? config.rng : seededRng(settings.seed);
+    const speed = settings.speed ?? config.speed;
     if (run.current !== null) endRun(run.current);
     const current: Run = { client: config.createClient(), control: null, over: false };
     run.current = current;
@@ -144,8 +149,8 @@ export function useFlight(options: UseFlightOptions): FlightHandle {
 
       current.control = playFlight({
         start: { view: settings.view, heading: settings.heading ?? { x: 1, y: 0 }, picture: first },
-        kind: resolveFractalKind(settings.type, settings.variant), width, height, speed: config.speed,
-        nextKeyView, rng: config.rng,
+        kind: resolveFractalKind(settings.type, settings.variant), width, height, speed,
+        nextKeyView, rng,
         render: (view) => current.client.render(requestFor(view)),
         draw, requestFrame: config.requestFrame, cancelFrame: config.cancelFrame,
         onDone: finish, onError: fail,
