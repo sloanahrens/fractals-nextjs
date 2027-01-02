@@ -35,6 +35,7 @@ make dev           # the development server
 make build         # `next build`
 make integration INTEGRATION_URL=<url> [EXPECT_SHA=<commit>]   # a deployment (STAGING_URL= also works)
 make integration-prod PROD_URL=<url> [EXPECT_SHA=<commit>]      # the same read-only suite against prod
+make flight-check FLIGHT_URL=<url>                              # a real browser flies the deployed page
 make deploy-check  # the Go deploy program's tests and `go vet`
 ```
 
@@ -55,6 +56,7 @@ changes.
   (its state, effects and handlers), `page.tsx` writes the head, and `api/`
   holds the `health`, `version` and `og` routes.
 - `tests/integration/` — the checks that call a deployed app.
+- `tests/browser/` — the real-browser flight check (`make flight-check`).
 - `scripts/` — `make-og-previews.mjs` (which writes the committed `public/og/`
   previews) and `make-og-card.mjs` (the social card and the icons).
 - `deploy/` — the Pulumi program a release runs; see `deploy/README.md`.
@@ -132,6 +134,11 @@ browser, no canvas package, no network — and `npm test` cannot reach the netwo
 because the integration tier has a config of its own. A test file that needs a
 DOM opts in on its first line with `// @vitest-environment happy-dom` (the
 harness is `src/__tests__/support/renderPage.tsx`); the default stays Node.
+
+The flight check (`tests/browser/`) drives the system Chromium against a
+deployed page through `vitest.browser.config.mts`. It is not part of `gate`
+because no gate job has a browser, and it judges what it saw with
+`src/lib/flightCheck.ts`.
 
 - The `src/__tests__/*-panel.test.ts` files are older tests that read component
   **source text with `readFileSync`, comments included**, for what a DOM library
