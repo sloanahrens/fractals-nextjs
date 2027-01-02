@@ -51,7 +51,7 @@ function defaults(clock: ReturnType<typeof fakeClock>) {
 }
 
 describe("playFlight", () => {
-  it("takes 2 s a move and ends after the 23rd key frame", async () => {
+  it("takes 2 s a move and ends after the 15th key frame", async () => {
     const clock = fakeClock();
     const { draws, onDone, render, options } = defaults(clock);
     playFlight(options);
@@ -67,11 +67,11 @@ describe("playFlight", () => {
     await Promise.resolve();
     expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(0, 1, 1));
     expect(onDone).not.toHaveBeenCalled();
-    for (let move = 2; move <= KEY_FRAMES; move++) { clock.frame(move * MOVE_MS); await Promise.resolve(); }
-    expect(render).toHaveBeenCalledTimes(KEY_FRAMES);
-    expect(draws.at(-1)?.to).toBe(picture(KEY_FRAMES));
+    for (let move = 2; move <= 15; move++) { clock.frame(move * MOVE_MS); await Promise.resolve(); }
+    expect(render).toHaveBeenCalledTimes(15);
+    expect(draws.at(-1)?.to).toBe(picture(15));
     expect(onDone).toHaveBeenCalledTimes(1);
-    expect(onDone).toHaveBeenCalledWith(VIEWS[KEY_FRAMES]);
+    expect(onDone).toHaveBeenCalledWith(VIEWS[15]);
   });
 
   it("holds at t = 1 while a key frame is late and flies on when it arrives", async () => {
@@ -233,7 +233,7 @@ describe("playFlight", () => {
     expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(1, 2, 1000 / 1500));
   });
 
-  it("a flight started slow lasts round(45 / 3) key frames", async () => {
+  it("a flight started slow lasts round(30 / 3) key frames", async () => {
     const clock = fakeClock();
     const { onDone, options } = defaults(clock);
     const SLOW_MS = FLIGHT_SPEEDS.slow * 1000;
@@ -241,9 +241,9 @@ describe("playFlight", () => {
     await Promise.resolve();
     clock.frame(0);
     await Promise.resolve();
-    for (let move = 1; move < 15; move++) { clock.frame(move * SLOW_MS); await Promise.resolve(); }
+    for (let move = 1; move < 10; move++) { clock.frame(move * SLOW_MS); await Promise.resolve(); }
     expect(onDone).not.toHaveBeenCalled();
-    clock.frame(15 * SLOW_MS);
+    clock.frame(10 * SLOW_MS);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
