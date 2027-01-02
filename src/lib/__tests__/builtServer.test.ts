@@ -76,7 +76,7 @@ describe("startBuiltServer", () => {
     const h = harness();
     h.deps.exists = () => false;
     await expect(startBuiltServer("/srv/missing.js", 100, h.deps)).rejects.toThrow(
-      "the built server is missing at /srv/missing.js",
+      "the built server is missing at /srv/missing.js: run `make build` first",
     );
     expect(h.spawned).toHaveLength(0);
   });

@@ -78,7 +78,8 @@ export async function startBuiltServer(
   deadlineMs: number,
   deps: BuiltServerDeps = realDeps,
 ): Promise<BuiltServer> {
-  if (!deps.exists(serverPath)) throw new Error(`the built server is missing at ${serverPath}`);
+  if (!deps.exists(serverPath))
+    throw new Error(`the built server is missing at ${serverPath}: run \`make build\` first`);
   const port = await deps.freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const deadline = deps.now() + deadlineMs;

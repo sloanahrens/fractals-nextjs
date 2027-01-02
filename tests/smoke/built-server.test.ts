@@ -8,7 +8,6 @@
  * `checkExplorerPage`, and stops it in `afterAll` whether the run passed or
  * failed. A missing build fails with the command that makes it, never a skip.
  */
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,13 +25,7 @@ const PATHS = ["/", "/?v=1&f=julia&k=Dendrite&x=-0.5&y=0.25&z=400"];
 let server: BuiltServer | undefined;
 
 beforeAll(async () => {
-  try {
-    server = await startBuiltServer(SERVER, START_DEADLINE_MS);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    if (!existsSync(SERVER)) throw new Error(`${reason}: run \`make build\` first`);
-    throw error;
-  }
+  server = await startBuiltServer(SERVER, START_DEADLINE_MS);
 });
 
 afterAll(async () => {
