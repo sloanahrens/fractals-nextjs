@@ -121,7 +121,10 @@ describe("the Copy tour link button", () => {
     expect(link).toContain("writeViewLink(`#${link}`");
     expect(link).toContain("copyLinkUrl(");
     expect(link).toContain("copyUrl(");
-    expect(page.match(/copyLinkUrl\(/g)).toHaveLength(1);
+    // Copy flight link is the one other place the page builds a query URL.
+    const flight = functionBody("handleCopyFlightLink");
+    expect(flight).toContain("copyLinkUrl(");
+    expect(page.match(/copyLinkUrl\(/g)).toHaveLength(2);
   });
 });
 

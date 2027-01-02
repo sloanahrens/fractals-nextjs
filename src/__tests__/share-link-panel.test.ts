@@ -222,7 +222,11 @@ describe("the query form", () => {
     expect(copy).toContain("window.location.origin");
     expect(copy).toContain("window.location.pathname");
     expect(copy).not.toContain("window.location.href");
-    expect(page.match(/copyLinkUrl\(/g)).toHaveLength(1);
+    // Copy flight link is the other copy button that builds a query URL, from
+    // the remembered start of the flight.
+    const flight = functionBody(page, "handleCopyFlightLink");
+    expect(flight).toContain("copyLinkUrl(");
+    expect(page.match(/copyLinkUrl\(/g)).toHaveLength(2);
   });
 
   it("is read at mount through the one function that knows the two forms", () => {

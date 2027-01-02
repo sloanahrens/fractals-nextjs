@@ -2231,12 +2231,12 @@ export default function Home() {
   // Start a flight on the overlay; the page's own view state stays put.
   const beginFlight = (settings: FlightSettings) => {
     const started = { ...settings, seed: newFlightSeed() };
-    setFlightStart({ settings: started, speed: flightSpeed });
     if (flightCanvasRef.current) Object.assign(flightCanvasRef.current, { width: canvasWidth, height: canvasHeight });
     flyingRef.current = true;
     setFlying(true);
     wander.stop();
     void flight.start(started);
+    setFlightStart({ settings: started, speed: flightSpeed });
   };
   // A flight paints the palette the canvas is showing now, which a cycle may
   // have moved past the view's Shift, so it takes `cycleShiftRef` and not `shift`.
