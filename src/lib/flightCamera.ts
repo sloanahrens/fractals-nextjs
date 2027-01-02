@@ -84,3 +84,21 @@ export function cameraAt(
 
   return { sx, sy, sw, sh, dx, dy, dw, dh, blend };
 }
+
+/**
+ * The view that `camera`'s source rectangle of `from`'s picture, drawn at
+ * `width` by `height` pixels, shows; throws RangeError on invalid input.
+ */
+export function viewAt(from: WanderView, camera: FlightCamera, width: number, height: number): WanderView {
+  const { sx, sy, sw, sh } = camera;
+  const valid = Number.isFinite(from.centerX) && Number.isFinite(from.centerY) && Number.isFinite(sx) && Number.isFinite(sy)
+    && [width, height, from.zoom, sw, sh].every((n) => Number.isFinite(n) && n > 0);
+  if (!valid) throw new RangeError("viewAt needs a positive size, a valid view and a positive source rectangle");
+  const w0 = BASE_WIDTH / from.zoom;
+  const h0 = BASE_HEIGHT / from.zoom;
+  return {
+    centerX: from.centerX + ((sx + sw / 2) / width - 0.5) * w0,
+    centerY: from.centerY + ((sy + sh / 2) / height - 0.5) * h0,
+    zoom: from.zoom * (width / sw),
+  };
+}

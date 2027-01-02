@@ -6,7 +6,7 @@
  * is injected; no browser API here.
  */
 import type { FractalKind } from "../types/fractal";
-import { type FlightCamera, cameraAt } from "./flightCamera";
+import { type FlightCamera, cameraAt, viewAt } from "./flightCamera";
 import type { Heading } from "./flightPath";
 import type { Rng, WanderView } from "./wander";
 
@@ -22,7 +22,8 @@ export interface FlightKey { view: WanderView; heading: Heading; }
 export interface FlightFrame<P> extends FlightKey { picture: P; }
 
 export interface FlightControl {
-  /** Stops the frame clock and returns the last key view fully shown. */
+  /** Stops the frame clock and returns the view on screen: the drawn camera's
+   * view during a move, otherwise the current key view; a repeat pause agrees. */
   pause: () => WanderView;
   /** Continues a paused move from the point it stopped. */
   resume: () => void;
@@ -81,6 +82,7 @@ export function playFlight<P>(options: FlightPlayerOptions<P>): FlightControl {
   let lastTime = 0;
   let pausedElapsed: number | null = null;
   let paused = false;
+  let shownView = start.view;
   let reached = 0;
   let requested = 0;
   let noMore = false;
@@ -115,6 +117,10 @@ export function playFlight<P>(options: FlightPlayerOptions<P>): FlightControl {
     phase = "moving";
     requestNext(frame);
   };
+  const drawFrame = (frame: FlightFrame<P>, camera: FlightCamera) => {
+    shownView = viewAt(from.view, camera, width, height);
+    draw(from.picture, frame.picture, camera);
+  };
 
   const tick = (time: number) => {
     handle = null;
@@ -126,13 +132,13 @@ export function playFlight<P>(options: FlightPlayerOptions<P>): FlightControl {
         const next = ready;
         ready = null;
         beginMove(next, time);
-        draw(from.picture, next.picture, cameraAt(from.view, next.view, 0, width, height));
+        drawFrame(next, cameraAt(from.view, next.view, 0, width, height));
       } else if (phase === "holding" && to !== null) {
-        draw(from.picture, to.picture, cameraAt(from.view, to.view, 1, width, height));
+        drawFrame(to, cameraAt(from.view, to.view, 1, width, height));
       }
     } else if (phase === "moving" && to !== null) {
       const t = (time - moveStart) / moveMs;
-      draw(from.picture, to.picture, cameraAt(from.view, to.view, t, width, height));
+      drawFrame(to, cameraAt(from.view, to.view, t, width, height));
       if (t >= 1) {
         current = to;
         reached += 1;
@@ -150,7 +156,7 @@ export function playFlight<P>(options: FlightPlayerOptions<P>): FlightControl {
       if (phase === "moving") pausedElapsed = lastTime - moveStart;
       cancelClock();
     }
-    return current.view;
+    return phase === "moving" ? shownView : current.view;
   };
   const resume = () => {
     if (!paused) return;
