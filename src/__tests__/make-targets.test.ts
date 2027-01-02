@@ -377,6 +377,7 @@ describe("the gate", () => {
       "ci-install",
       "check",
       "build",
+      "smoke-built",
       "test",
       "deploy-check",
     ]);

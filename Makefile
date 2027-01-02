@@ -1,4 +1,4 @@
-.PHONY: help install dev build start lint format typecheck check clean docker-build docker-run test-docker test integration integration-prod check-integration-url check-integration-prod-url check-prod-url flight-check check-flight-url smoke deploy-check check-registry-url
+.PHONY: help install dev build start lint format typecheck check clean docker-build docker-run test-docker test smoke-built integration integration-prod check-integration-url check-integration-prod-url check-prod-url flight-check check-flight-url smoke deploy-check check-registry-url
 
 # Default target
 help:
@@ -17,6 +17,7 @@ help:
 	@echo "  make format        Format code with Prettier"
 	@echo "  make typecheck     Run TypeScript type checking"
 	@echo "  make test          Run the Vitest suite"
+	@echo "  make smoke-built   Request the built standalone server's page (part of the gate)"
 	@echo "  make check         Run all quality checks (lint + typecheck)"
 	@echo ""
 	@echo "Integration (calls a deployed app over the network; not part of the gate):"
@@ -113,7 +114,14 @@ test: deps
 
 presubmit: check
 
-gate: ci-install check build test deploy-check
+# The built standalone server answers the explorer page and a shared view link
+# with 200 and the Fractal Explorer heading. It starts the server `next build`
+# writes under .next/standalone -- the one the Dockerfile's CMD runs -- on a
+# free local port, so a change that breaks server rendering cannot land.
+smoke-built: deps
+	npx vitest run --config vitest.smoke.config.mts
+
+gate: ci-install check build smoke-built test deploy-check
 
 # ── Integration tier (the deployed app) ─────────────────────────────────
 # The checks that call a deployed app, and the one suite here that needs the
