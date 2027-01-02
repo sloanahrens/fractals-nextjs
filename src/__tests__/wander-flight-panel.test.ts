@@ -412,18 +412,16 @@ describe("the picture when a flight ends or pauses", () => {
 
 describe("the flight's link", () => {
   it("gives every flight a whole-number seed, and two flights different ones", async () => {
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.25).mockReturnValueOnce(0.75);
     await turnWalkOn();
     await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
     await settlePage();
 
     expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
     const seeds = flightMock.handle.start.mock.calls.map(
-      (call) => (call[0] as FlightSettings).seed as number,
+      (call) => (call[0] as FlightSettings).seed,
     );
-    for (const seed of seeds) {
-      expect(Number.isInteger(seed) && seed >= 0 && seed <= 4294967295).toBe(true);
-    }
-    expect(seeds[0]).not.toBe(seeds[1]);
+    expect(seeds).toEqual([1073741824, 3221225472]);
   });
 
   it("copies the remembered start, seed and speed after a pause", async () => {
@@ -432,7 +430,7 @@ describe("the flight's link", () => {
     vi.spyOn(clipboard, "writeText").mockImplementation(async (text) => {
       copied.push(String(text));
     });
-    window.location.hash = "#v=1&f=julia&k=Dendrite&x=-0.5&y=0.25&z=3&s=fire&r=1&o=0.25&m=circle&w=800&h=600";
+    window.location.hash = "#v=1&f=julia&k=Dendrite&x=-0.5&y=0.25&z=3&s=fire&r=1&o=0.25&m=circle&i=250&w=800&h=600";
     renderPage();
     await settlePage();
     fireEvent.click(autoWander());
@@ -463,12 +461,43 @@ describe("the flight's link", () => {
       reverse: start.reverse,
       shift: start.shift,
       trap: start.trap,
+      autoIterationsOn: false,
+      maxIterations: 250,
       canvasWidth: 800,
       canvasHeight: 600,
       flight: { seed: start.seed, speed: "medium" },
     });
     expect(link.zoomLevel).not.toBeCloseTo(LAST.zoom);
     expect(screen.getByText("Link copied")).toBeTruthy();
+  });
+
+  it("replaces the remembered start when a later flight begins", async () => {
+    const copied: string[] = [];
+    const clipboard = Object.getPrototypeOf(navigator.clipboard) as Clipboard;
+    vi.spyOn(clipboard, "writeText").mockImplementation(async (text) => {
+      copied.push(String(text));
+    });
+    await turnWalkOn();
+    const first = flightMock.handle.start.mock.calls[0][0] as FlightSettings;
+    await act(async () => options().onDone({ centerX: 0.125, centerY: -0.25, zoom: 3 }));
+    await settlePage();
+    expect(flightMock.handle.start).toHaveBeenCalledTimes(2);
+    const second = flightMock.handle.start.mock.calls[1][0] as FlightSettings;
+    expect(second.seed).not.toBe(first.seed);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy flight link" }));
+    await settlePage();
+
+    const link = decodeView(new URL(copied[0]).search.slice(1));
+    expect(link).toMatchObject({
+      fractalType: second.type,
+      centerX: second.view.centerX,
+      centerY: second.view.centerY,
+      zoomLevel: second.view.zoom,
+      flight: { seed: second.seed, speed: "medium" },
+    });
+    expect(link.flight?.seed).not.toBe(first.seed);
   });
 
   it("shows no Copy flight link before any flight has started", async () => {
