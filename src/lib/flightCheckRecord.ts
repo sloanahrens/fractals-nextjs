@@ -38,7 +38,7 @@ export async function recordPass(api: string, token: string, commit: string, fet
   try {
     const base = api.replace(/\/+$/, "");
     const response = await fetchFn(
-      `${base}/commits/${encodeURIComponent(commit)}/statuses`,
+      `${base}/statuses/${encodeURIComponent(commit)}`,
       {
         method: "POST",
         headers: { Authorization: `token ${token}`, "Content-Type": "application/json" },

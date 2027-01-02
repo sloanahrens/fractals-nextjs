@@ -24,6 +24,7 @@ describe("alreadyPassed", () => {
     expect(await alreadyPassed(API, FAKE_TOKEN, COMMIT, fetchFn)).toBe(true);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(`${API}/commits/${COMMIT}/statuses?limit=50&page=1`);
+    expect(calls[0].init.method).toBe("GET");
     expect(calls[0].init.headers).toEqual({ Authorization: `token ${FAKE_TOKEN}` });
   });
   it.each<[string, () => Promise<Response>]>([
@@ -46,7 +47,7 @@ describe("recordPass", () => {
     const { calls, fetchFn } = recorder(null);
     await recordPass(API, FAKE_TOKEN, COMMIT, fetchFn);
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(`${API}/commits/${COMMIT}/statuses`);
+    expect(calls[0].url).toBe(`${API}/statuses/${COMMIT}`);
     expect(calls[0].init.method).toBe("POST");
     expect(calls[0].init.headers).toEqual({
       Authorization: `token ${FAKE_TOKEN}`,
