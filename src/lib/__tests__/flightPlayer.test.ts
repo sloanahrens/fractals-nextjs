@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FractalKind } from "../../types/fractal";
-import { cameraAt } from "../flightCamera";
+import { cameraAt, viewAt } from "../flightCamera";
 import { FLIGHT_SPEEDS, KEY_FRAMES, KEY_FRAME_SECONDS, type FlightPlayerOptions, type FlightSpeed, playFlight } from "../flightPlayer";
 import { ZOOM_PER_KEY, type Heading } from "../flightPath";
 import type { WanderView } from "../wander";
@@ -117,7 +117,7 @@ describe("playFlight", () => {
     expect(mid.onDone).toHaveBeenCalledWith(VIEWS[1]);
   });
 
-  it("pause returns the last key view and draws nothing until resume finishes the move", async () => {
+  it("pause returns the view on screen and draws nothing until resume finishes the move", async () => {
     const clock = fakeClock();
     const { draws, onDone, options } = defaults(clock);
     const control = playFlight(options);
@@ -125,7 +125,10 @@ describe("playFlight", () => {
     clock.frame(0);
     await Promise.resolve();
     clock.frame(500);
-    expect(control.pause()).toBe(VIEWS[0]);
+    const paused = control.pause();
+    expect(paused).toEqual(viewAt(VIEWS[0], CAMERA_AT(0, 1, 0.25), WIDTH, HEIGHT));
+    expect(paused).not.toEqual(VIEWS[0]);
+    expect(control.pause()).toBe(paused);
     expect(clock.pending()).toBe(0);
     const drawn = draws.length;
     clock.frame(5000);
@@ -136,6 +139,21 @@ describe("playFlight", () => {
     clock.frame(11_500);
     expect(draws.at(-1)?.camera).toEqual(CAMERA_AT(0, 1, 1));
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("pause before the first frame or between moves returns the current key view", async () => {
+    const first = playFlight(defaults(fakeClock()).options);
+    expect(first.pause()).toEqual(VIEWS[0]);
+    const clock = fakeClock();
+    const { options } = defaults(clock);
+    const late = deferred<string>();
+    let calls = 0;
+    options.render = (view) => (++calls === 2 ? late.promise : Promise.resolve(PICTURES.get(view)!));
+    const control = playFlight(options);
+    await Promise.resolve();
+    clock.frame(0);
+    clock.frame(MOVE_MS);
+    expect(control.pause()).toEqual(VIEWS[1]);
   });
 
   it("after stop, a late answer draws nothing and requests nothing", async () => {

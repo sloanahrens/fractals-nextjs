@@ -145,7 +145,10 @@ describe("useFlight", () => {
     await flyOneMove(mounted);
     const drawn = mounted.draws.length;
 
-    expect(mounted.result.current.pause()).toEqual(mounted.client.requests[1].view);
+    const shown = mounted.result.current.pause();
+    expect(shown?.zoom).toBeCloseTo(mounted.client.requests[1].view.zoom, 12);
+    expect(shown?.centerX).toBeCloseTo(mounted.client.requests[1].view.centerX, 12);
+    expect(shown?.centerY).toBeCloseTo(mounted.client.requests[1].view.centerY, 12);
     expect(mounted.clock.pending()).toBe(0);
     mounted.clock.frame(2500);
     expect(mounted.draws).toHaveLength(drawn);
@@ -160,7 +163,10 @@ describe("useFlight", () => {
     await flyOneMove(mounted);
     const drawn = mounted.draws.length;
 
-    expect(mounted.result.current.stop()).toEqual(mounted.client.requests[1].view);
+    const last = mounted.result.current.stop();
+    expect(last?.zoom).toBeCloseTo(mounted.client.requests[1].view.zoom, 12);
+    expect(last?.centerX).toBeCloseTo(mounted.client.requests[1].view.centerX, 12);
+    expect(last?.centerY).toBeCloseTo(mounted.client.requests[1].view.centerY, 12);
     expect(mounted.client.stopped).toBe(true);
     mounted.clock.frame(3000);
     expect(mounted.draws).toHaveLength(drawn);

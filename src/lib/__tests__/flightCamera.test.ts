@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cameraAt } from "../flightCamera";
+import { cameraAt, viewAt } from "../flightCamera";
 import { BASE_HEIGHT, BASE_WIDTH } from "../mandelbrot";
 import type { WanderView } from "../wander";
 
@@ -92,5 +92,25 @@ describe("cameraAt", () => {
     ["outside target", () => cameraAt(FROM, { ...TO, centerX: 1, zoom: FROM.zoom }, 0.5, WIDTH, HEIGHT)],
   ])("refuses %s", (_name, call) => {
     expect(call).toThrow(RangeError);
+  });
+});
+
+describe("viewAt", () => {
+  it.each([0, 0.5, 1])("matches the camera's source rectangle at t=%s", (t) => {
+    const camera = cameraAt(FROM, TO, t, WIDTH, HEIGHT);
+    const view = viewAt(FROM, camera, WIDTH, HEIGHT);
+    expect(view).toEqual({
+      centerX: expect.closeTo(FROM.centerX + ((camera.sx + camera.sw / 2) / WIDTH - 0.5) * W0, 9),
+      centerY: expect.closeTo(FROM.centerY + ((camera.sy + camera.sh / 2) / HEIGHT - 0.5) * H0, 9),
+      zoom: expect.closeTo(FROM.zoom * (WIDTH / camera.sw), 9),
+    });
+  });
+
+  it("refuses an invalid size, view or rectangle", () => {
+    const camera = cameraAt(FROM, TO, 0.5, WIDTH, HEIGHT);
+    expect(() => viewAt(FROM, camera, 0, HEIGHT)).toThrow(RangeError);
+    expect(() => viewAt({ ...FROM, zoom: 0 }, camera, WIDTH, HEIGHT)).toThrow(RangeError);
+    expect(() => viewAt(FROM, { ...camera, sw: 0 }, WIDTH, HEIGHT)).toThrow(RangeError);
+    expect(() => viewAt(FROM, { ...camera, sx: NaN }, WIDTH, HEIGHT)).toThrow(RangeError);
   });
 });
