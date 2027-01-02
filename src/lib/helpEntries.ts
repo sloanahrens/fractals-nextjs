@@ -164,6 +164,11 @@ export const HELP_SECTIONS: HelpSection[] = [
           "In Settings, under Auto-wander, with motion allowed: how fast a flight flies, Medium by default. Pressing one changes a flight already under way from its next move. The speed is not remembered between visits",
       },
       {
+        keys: "Flight link",
+        action:
+          "Open a link copied with Copy flight link and the same flight replays from that view, with the same seed and speed, as long as the app's path rules are unchanged",
+      },
+      {
         keys: "Seconds between steps",
         action:
           "In Settings, under Auto-wander, with reduced motion or after a flight cannot draw: how long Auto-wander waits between steps, from 1 to 120, 5 by default. With motion allowed the walk flies and this box is not shown",

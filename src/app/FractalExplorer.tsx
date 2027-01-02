@@ -533,6 +533,11 @@ export default function Home() {
   const [flightSpeed, setFlightSpeed] = useState<FlightSpeed>(DEFAULT_FLIGHT_SPEED);
   // Where the latest flight began, kept through a pause for Copy flight link.
   const [flightStart, setFlightStart] = useState<FlightStart | null>(null);
+  // A flight link's request, held until the render that puts its view, look and
+  // size on the page has committed; the effect after `beginFlight` flies it.
+  const [pendingFlight, setPendingFlight] = useState<
+    (FlightSettings & { speed: FlightSpeed }) | null
+  >(null);
   // The page's mirror of `flightBrokenRef`, so the Settings card redraws when a flight falls back to stepping.
   const [flightFallen, setFlightFallen] = useState(false);
   const flight = useFlight({ canvas: flightCanvasRef, speed: flightSpeed, onDone: handleFlightDone, onError: handleFlightError });
@@ -954,15 +959,17 @@ export default function Home() {
   const applyViewLink = useCallback(
     (fragment: string) => {
       pauseFlight();
+      setPendingFlight(null);
       // A link can name a walk rather than one view (`tourLink.ts`). Its first
       // stop is the view to put on screen and the tour takes the rest in order,
       // so it is read before the view codec — which sees none of a tour's
       // columns and would leave the page on its opening view.
       const stops = decodeTourLink(fragment);
+      const decoded = stops === null ? decodeView(fragment) : null;
       const updates = stops === null ? viewLinkUpdatesFrom(fragment) : stops[0];
       // A view link with no size opens on this window's default canvas, and a
       // later resize changes nothing. A tour stop leaves the canvas as it is.
-      if (stops === null && decodeView(fragment).canvasWidth === undefined) {
+      if (decoded !== null && decoded.canvasWidth === undefined) {
         const size = defaultCanvasSize(window.innerWidth, window.innerHeight);
         updates.canvasWidth = size.width;
         updates.canvasHeight = size.height;
@@ -1005,6 +1012,18 @@ export default function Home() {
       // names none, so it is the opening view). The tour waits for the view to
       // be drawn, and the address bar goes back to following the view.
       if (decodeTour(fragment)) tourMode.hashTour();
+
+      // A flight link names a flight to replay once its view is on the page;
+      // a fragment asking for a tour starts a tour instead.
+      const flightLink = decodeTour(fragment) ? undefined : decoded?.flight;
+      if (flightLink !== undefined) {
+        const { centerX, centerY, zoomLevel, fractalType, variant, colorScheme, reverse, shift, trap } = updates;
+        setPendingFlight({
+          view: { centerX, centerY, zoom: zoomLevel },
+          type: fractalType, variant, scheme: colorScheme, reverse, shift,
+          trap: trap ?? undefined, seed: flightLink.seed, speed: flightLink.speed,
+        });
+      }
     },
     [wander, tourMode, pauseFlight],
   );
@@ -2229,15 +2248,16 @@ export default function Home() {
   };
 
   // Start a flight on the overlay; the page's own view state stays put.
-  const beginFlight = (settings: FlightSettings) => {
-    const started = { ...settings, seed: newFlightSeed() };
+  const beginFlight = useCallback((settings: FlightSettings) => {
+    const speed = settings.speed ?? flightSpeed;
+    const started = { ...settings, seed: settings.seed ?? newFlightSeed() };
     if (flightCanvasRef.current) Object.assign(flightCanvasRef.current, { width: canvasWidth, height: canvasHeight });
     flyingRef.current = true;
     setFlying(true);
     wander.stop();
     void flight.start(started);
-    setFlightStart({ settings: started, speed: flightSpeed });
-  };
+    setFlightStart({ settings: started, speed });
+  }, [canvasWidth, canvasHeight, flightSpeed, flight, wander]);
   // A flight paints the palette the canvas is showing now, which a cycle may
   // have moved past the view's Shift, so it takes `cycleShiftRef` and not `shift`.
   const flyHere = () => {
@@ -2273,6 +2293,21 @@ export default function Home() {
     setFlightFallen(true);
     if (wanderOnRef.current) wander.start();
   }
+
+  // A flight link flies once, from the view, look and size just put on the page;
+  // reduced motion, a hidden tab or a failed flight leaves the view and starts nothing.
+  const beginLinkFlight = useCallback((request: FlightSettings & { speed: FlightSpeed }) => {
+    setPendingFlight(null);
+    if (reducedMotion || document.hidden || flightBrokenRef.current) return;
+    setWanderOn(true);
+    wanderOnRef.current = true;
+    setFlightSpeed(request.speed);
+    beginFlight(request);
+  }, [reducedMotion, beginFlight, setFlightSpeed]);
+  useEffect(() => {
+    if (pendingFlight === null) return;
+    queueMicrotask(() => beginLinkFlight(pendingFlight));
+  }, [pendingFlight, beginLinkFlight]);
 
   const canSurprise = surpriseTarget(placeView, PLACES, () => 0) !== null;
 
