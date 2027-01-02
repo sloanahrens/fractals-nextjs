@@ -145,7 +145,7 @@ import {
   nearbyWindow,
   nextNearbyOffset,
 } from "../lib/nearbyStrip";
-import { decodeTour, encodeView, linkWithoutColour } from "../lib/viewLink";
+import { decodeTour, decodeView, encodeView, linkWithoutColour } from "../lib/viewLink";
 import { copyLinkUrl, copyTourUrl, readLocationLink } from "../lib/viewQuery";
 import { describeViewLine } from "../lib/viewPreview";
 import {
@@ -186,6 +186,7 @@ import {
 import { holdScreenAwake } from "../lib/wakeLock";
 import {
   DEFAULT_VIEW_LINK_UPDATES,
+  defaultCanvasSize,
   viewLinkUpdatesFrom,
   type ViewLinkUpdates,
 } from "../lib/viewLinkState";
@@ -942,6 +943,13 @@ export default function Home() {
       // columns and would leave the page on its opening view.
       const stops = decodeTourLink(fragment);
       const updates = stops === null ? viewLinkUpdatesFrom(fragment) : stops[0];
+      // A view link with no size opens on this window's default canvas, and a
+      // later resize changes nothing. A tour stop leaves the canvas as it is.
+      if (stops === null && decodeView(fragment).canvasWidth === undefined) {
+        const size = defaultCanvasSize(window.innerWidth, window.innerHeight);
+        updates.canvasWidth = size.width;
+        updates.canvasHeight = size.height;
+      }
 
       setFractalType(updates.fractalType);
       setVariant(updates.variant);
@@ -1066,8 +1074,20 @@ export default function Home() {
   // palette on the canvas is what a link the visitor makes carries, and while
   // the palette is cycling those are two points of the turn rather than one.
   const viewLinkFor = useCallback(
-    (shiftValue: number) =>
-      encodeView({
+    (shiftValue: number) => {
+      // A link made on a wide window leaves out its 1200 x 900 default, so a
+      // narrower screen opens on its own default; passing a size the codec
+      // does not offer (0) omits both keys.
+      const windowDefault = defaultCanvasSize(
+        window.innerWidth,
+        window.innerHeight,
+      );
+      const omitsSize =
+        windowDefault.width === 1200 &&
+        canvasWidth === windowDefault.width &&
+        canvasHeight === windowDefault.height;
+
+      return encodeView({
         fractalType,
         variant,
         centerX,
@@ -1079,9 +1099,10 @@ export default function Home() {
         trap,
         autoIterationsOn,
         maxIterations,
-        canvasWidth,
-        canvasHeight,
-      }),
+        canvasWidth: omitsSize ? 0 : canvasWidth,
+        canvasHeight: omitsSize ? 0 : canvasHeight,
+      });
+    },
     [
       fractalType,
       variant,
