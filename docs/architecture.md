@@ -153,14 +153,15 @@ it; `download.ts` names the file after the fractal, its centre and its zoom.
 
 The unit tier runs under Vitest in Node, with no browser, no canvas package and no network
 ([vitest.config.mts](../vitest.config.mts)); `make test` runs it, and `make gate` runs it
-after the install, lint, typecheck and build, then the deploy check. Its tests sit beside the logic
-in `src/lib/__tests__` and in `src/__tests__`. The second directory holds the checks that have no
-in-process seam. Some `*-panel.test.ts` files read component source text with `readFileSync`; others
-render the page with `renderPage` ([renderPage.tsx](../src/__tests__/support/renderPage.tsx)) under
-happy-dom. The `hygiene/` scanner reads every tracked file for a home path, an
-email-shaped string or a blocked word ([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)).
-A test file that needs a DOM opts in on its first line with `// @vitest-environment happy-dom`; the
-default stays Node. A unit test that takes longer than 2.5 s fails the run.
+after the install, lint, typecheck, build and built-server smoke test, then the deploy check.
+Its tests sit beside the logic in `src/lib/__tests__` and in `src/__tests__`. The second
+directory holds the checks that have no in-process seam. Some `*-panel.test.ts` files read
+component source text with `readFileSync`; others render the page with `renderPage`
+([renderPage.tsx](../src/__tests__/support/renderPage.tsx)) under happy-dom. The `hygiene/`
+scanner reads every tracked file for a home path, an email-shaped string or a blocked word
+([tree.test.ts](../src/__tests__/hygiene/tree.test.ts)). A test file that needs a DOM opts in
+on its first line with `// @vitest-environment happy-dom`; the default stays Node. A unit test
+that takes longer than 2.5 s fails the run.
 
 The integration tier is `tests/integration`, with a config that includes only that directory
 ([vitest.integration.config.mts](../vitest.integration.config.mts)). It calls a deployment that
