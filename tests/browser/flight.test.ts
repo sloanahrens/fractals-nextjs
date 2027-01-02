@@ -97,7 +97,8 @@ it("flies, pauses and reports what flightProblems says", async () => {
     const after = await page.evaluate((s) => new Promise<{ page: string }>((resolve) => {
       requestAnimationFrame(() => resolve({ page: window.readCanvas(s).frame }));
     }), PAGE_CANVAS);
-    // The address bar is written only once the paused view has drawn in full.
+    // The address bar does not move during a flight, so the first change is the paused view,
+    // written once it has drawn in full.
     await page.waitForFunction(
       (before) => window.location.hash !== before,
       hashBefore,
