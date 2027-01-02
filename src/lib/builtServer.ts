@@ -6,14 +6,50 @@ import { createServer } from "node:net";
 const HEADING = /<h1[^>]*>\s*Fractal Explorer\s*<\/h1>/;
 const POLL_MS = 25;
 const STOP_GRACE_MS = 5_000;
+// The page check runs after the start deadline, so it bounds its own request.
 const REQUEST_TIMEOUT_MS = 15_000;
+
+export interface FetchResponse {
+  status: number;
+  body: { cancel(): Promise<void> } | null;
+  text(): Promise<string>;
+}
+export type BuiltServerFetch = (url: string, timeoutMs: number) => Promise<FetchResponse>;
+export interface ServerChild {
+  stdout: { on(event: "data", listener: (chunk: { toString(): string }) => void): unknown } | null;
+  stderr: { on(event: "data", listener: (chunk: { toString(): string }) => void): unknown } | null;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "close", listener: () => void): unknown;
+  kill(signal: "SIGTERM" | "SIGKILL"): boolean;
+}
+export interface BuiltServerDeps {
+  exists(path: string): boolean;
+  freePort(): Promise<number>;
+  spawn(
+    command: string,
+    args: string[],
+    options: { env: NodeJS.ProcessEnv; stdio: ["ignore", "pipe", "pipe"] },
+  ): ServerChild;
+  fetch: BuiltServerFetch;
+  now(): number;
+  sleep(ms: number, signal?: AbortSignal): Promise<void>;
+}
 export interface BuiltServer {
   baseUrl: string;
   /** Everything printed so far. */
   output(): string;
   stop(): Promise<void>;
+  /** The fetch that started this server, shared with its page check. */
+  fetch: BuiltServerFetch;
 }
-function freePort(): Promise<number> {
+
+function realSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+}
+function probePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once("error", reject);
@@ -27,31 +63,52 @@ function freePort(): Promise<number> {
     });
   });
 }
+const realDeps: BuiltServerDeps = {
+  exists: (path) => existsSync(path),
+  freePort: probePort,
+  spawn: (command, args, options) => spawn(command, args, options) as ServerChild,
+  fetch: (url, timeoutMs) => fetch(url, { signal: AbortSignal.timeout(timeoutMs) }),
+  now: () => Date.now(),
+  sleep: realSleep,
+};
+
 /** Start `serverPath` and wait for its first answer within one total deadline. */
-export async function startBuiltServer(serverPath: string, deadlineMs: number): Promise<BuiltServer> {
-  if (!existsSync(serverPath)) throw new Error(`the built server is missing at ${serverPath}`);
-  const port = await freePort();
+export async function startBuiltServer(
+  serverPath: string,
+  deadlineMs: number,
+  deps: BuiltServerDeps = realDeps,
+): Promise<BuiltServer> {
+  if (!deps.exists(serverPath)) throw new Error(`the built server is missing at ${serverPath}`);
+  const port = await deps.freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + deadlineMs;
-  const child = spawn(process.execPath, [serverPath], {
+  const deadline = deps.now() + deadlineMs;
+  const child = deps.spawn(process.execPath, [serverPath], {
     env: { ...process.env, PORT: String(port), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
-  child.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stdout?.on("data", (chunk) => (output += chunk.toString()));
+  child.stderr?.on("data", (chunk) => (output += chunk.toString()));
   let exited = false;
+  let exitCause = "the built server exited before answering";
   let resolveExit = () => {};
   const exit = new Promise<void>((resolve) => (resolveExit = resolve));
   const settle = () => { exited = true; resolveExit(); };
-  child.once("error", (error) => { output += `${error.message}\n`; settle(); });
-  child.once("close", settle);
+  child.on("error", (error) => {
+    output += `${error.message}\n`;
+    exitCause = `the built server failed to start: ${error.message}`;
+    settle();
+  });
+  child.on("close", () => settle());
   const stop = async (): Promise<void> => {
     if (exited) return;
     child.kill("SIGTERM");
-    const hardKill = setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS);
+    const grace = new AbortController();
+    await Promise.race([exit, deps.sleep(STOP_GRACE_MS, grace.signal)]);
+    grace.abort();
+    if (exited) return;
+    child.kill("SIGKILL");
     await exit;
-    clearTimeout(hardKill);
   };
   const fail = async (reason: string): Promise<never> => {
     await stop();
@@ -59,27 +116,27 @@ export async function startBuiltServer(serverPath: string, deadlineMs: number): 
   };
   const withOutput = (why: string) => `${why}; output:\n${output}`;
   for (;;) {
-    if (exited) return fail(withOutput("the built server exited before answering"));
-    const remaining = deadline - Date.now();
+    if (exited) return fail(withOutput(exitCause));
+    const remaining = deadline - deps.now();
     if (remaining <= 0)
       return fail(withOutput(`the built server did not answer ${baseUrl}/ within ${deadlineMs}ms`));
     try {
-      const response = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(remaining) });
+      const response = await deps.fetch(`${baseUrl}/`, remaining);
       await response.body?.cancel();
-      return { baseUrl, output: () => output, stop };
+      return { baseUrl, output: () => output, stop, fetch: deps.fetch };
     } catch {
-      if (exited) return fail(withOutput("the built server exited before answering"));
-      if (Date.now() >= deadline)
+      if (exited) return fail(withOutput(exitCause));
+      if (deps.now() >= deadline)
         return fail(withOutput(`the built server did not answer ${baseUrl}/ within ${deadlineMs}ms`));
-      await new Promise((resolve) => setTimeout(resolve, Math.min(POLL_MS, deadline - Date.now())));
+      await deps.sleep(Math.min(POLL_MS, deadline - deps.now()));
     }
   }
 }
 /** GET `path`; fail unless it answers 200 and holds the Fractal Explorer heading. */
 export async function checkExplorerPage(server: BuiltServer, path: string): Promise<void> {
-  let response: Response;
+  let response: FetchResponse;
   try {
-    response = await fetch(`${server.baseUrl}${path}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    response = await server.fetch(`${server.baseUrl}${path}`, REQUEST_TIMEOUT_MS);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`GET ${path} failed: ${reason}; output:\n${server.output()}`);

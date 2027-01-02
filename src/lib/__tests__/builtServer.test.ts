@@ -1,77 +1,160 @@
-// Rows for startBuiltServer and checkExplorerPage, each against a stub script
-// under stubServers/; every row proves no stub process is left running.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
-import { checkExplorerPage, startBuiltServer, type BuiltServer } from "../builtServer";
+// Rows for startBuiltServer and checkExplorerPage on fakes: no process is
+// spawned, no port is bound and no real time is waited on.
+import { EventEmitter } from "node:events";
+import { describe, expect, it } from "vitest";
+import {
+  checkExplorerPage,
+  startBuiltServer,
+  type BuiltServer,
+  type BuiltServerDeps,
+  type FetchResponse,
+  type ServerChild,
+} from "../builtServer";
 
-const STUBS = fileURLToPath(new URL("./stubServers/", import.meta.url));
-const servers: BuiltServer[] = [];
-/** Read a stub so the script is a declared test input, and return its path. */
-function stub(name: string): string {
-  readFileSync(join(STUBS, name), "utf8");
-  return join(STUBS, name);
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter();
+  stderr = new EventEmitter();
+  killed: string[] = [];
+  exited = false;
+  constructor(private readonly exitOnTerm = true) { super(); }
+  kill(signal: "SIGTERM" | "SIGKILL"): boolean {
+    this.killed.push(signal);
+    if (signal === "SIGKILL" || this.exitOnTerm) this.close();
+    return true;
+  }
+  close(): void { this.exited = true; this.emit("close"); }
+  fail(error: Error): void { this.exited = true; this.emit("error", error); }
+  print(text: string): void { this.stdout.emit("data", Buffer.from(text)); }
 }
-/** Fail unless the stub's pid (its output is complete) is gone. */
-function expectGone(output: string): void {
-  const match = /pid=(\d+)/.exec(output);
-  if (match === null) throw new Error(`the stub printed no pid:\n${output}`);
-  const pid = Number(match[1]);
-  expect(() => process.kill(pid, 0), `pid ${pid} still runs`).toThrow();
+
+function page(status: number, body: string): FetchResponse {
+  return { status, body: null, text: async () => body };
 }
-/** The error a rejected start gave; a server that wrongly started is stopped. */
-async function startFailure(path: string, deadlineMs: number): Promise<Error> {
+const OK = () => page(200, "<h1>Fractal Explorer</h1>");
+
+interface Harness {
+  deps: BuiltServerDeps;
+  child: FakeChild;
+  spawned: FakeChild[];
+  clock: { now: number };
+}
+function harness(exitOnTerm = true): Harness {
+  const clock = { now: 1_000 };
+  const child = new FakeChild(exitOnTerm);
+  const spawned: FakeChild[] = [];
+  const deps: BuiltServerDeps = {
+    exists: () => true,
+    freePort: async () => 4321,
+    spawn: () => {
+      spawned.push(child);
+      return child as ServerChild;
+    },
+    fetch: async () => OK(),
+    now: () => clock.now,
+    sleep: async (ms) => { clock.now += ms; },
+  };
+  return { deps, child, spawned, clock };
+}
+async function startError(h: Harness, path = "/srv/server.js", deadlineMs = 100): Promise<Error> {
   try {
-    await (await startBuiltServer(path, deadlineMs)).stop();
+    await (await startBuiltServer(path, deadlineMs, h.deps)).stop();
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
   }
   throw new Error("expected startBuiltServer to reject");
 }
-async function started(name: string): Promise<BuiltServer> {
-  const server = await startBuiltServer(stub(name), 1_500);
-  servers.push(server);
-  return server;
+function expectStopped(child: FakeChild, killed: string[]): void {
+  expect(child.killed).toEqual(killed);
+  expect(child.exited).toBe(true);
 }
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await server.stop();
-    expectGone(server.output());
-  }
-});
+async function started(h: Harness): Promise<BuiltServer> {
+  return startBuiltServer("/srv/server.js", 500, h.deps);
+}
+
 describe("startBuiltServer", () => {
-  it("rejects naming the missing file", async () => {
-    const missing = join(STUBS, "no-such-server.mjs");
-    await expect(startBuiltServer(missing, 500)).rejects.toThrow(`the built server is missing at ${missing}`);
+  it("rejects a missing file naming its path without spawning", async () => {
+    const h = harness();
+    h.deps.exists = () => false;
+    await expect(startBuiltServer("/srv/missing.js", 100, h.deps)).rejects.toThrow(
+      "the built server is missing at /srv/missing.js",
+    );
+    expect(h.spawned).toHaveLength(0);
   });
-  it.each([
-    ["exit-before-answer.mjs", "exited before answering", "stub: exiting before answering", 1_000],
-    ["never-listens.mjs", "did not answer", "stub: never listens", 250],
-  ] as const)("rejects %s naming the cause and output", async (script, cause, marker, deadline) => {
-    const began = Date.now();
-    const error = await startFailure(stub(script), deadline);
-    expect(Date.now() - began).toBeLessThan(1_500);
-    expect(error.message).toContain(cause);
-    expect(error.message).toContain(marker);
-    expectGone(error.message);
+
+  it("rejects a spawn error naming the cause, with the child exited", async () => {
+    const h = harness();
+    h.deps.fetch = async () => {
+      h.child.fail(new Error("spawn EACCES"));
+      throw new Error("connection refused");
+    };
+    const error = await startError(h);
+    expect(error.message).toContain("failed to start: spawn EACCES");
+    expectStopped(h.child, []);
+  });
+
+  it("rejects an early exit naming the cause and carrying the output", async () => {
+    const h = harness();
+    h.deps.fetch = async () => {
+      h.child.print("server: port in use\n");
+      h.child.close();
+      throw new Error("connection refused");
+    };
+    const error = await startError(h);
+    expect(error.message).toContain("exited before answering");
+    expect(error.message).toContain("server: port in use");
+    expectStopped(h.child, []);
+  });
+
+  it("rejects when the deadline passes, with output, after SIGTERM and SIGKILL", async () => {
+    const h = harness(false);
+    let printed = false;
+    h.deps.fetch = async () => {
+      if (!printed) {
+        printed = true;
+        h.child.print("server: still booting\n");
+      }
+      throw new Error("connection refused");
+    };
+    const error = await startError(h);
+    expect(error.message).toContain("did not answer http://127.0.0.1:4321/ within 100ms");
+    expect(error.message).toContain("server: still booting");
+    expectStopped(h.child, ["SIGTERM", "SIGKILL"]);
   });
 });
+
 describe("checkExplorerPage", () => {
   it.each([
-    ["/fails", "answered 500"],
-    ["/no-heading", "without the Fractal Explorer heading"],
-  ])("rejects %s with %s", async (path, reason) => {
-    const server = await started("answers.mjs");
-    await expect(checkExplorerPage(server, path)).rejects.toThrow(reason);
-  });
-  it("passes a 200 with the heading", async () => {
-    const server = await started("answers.mjs");
-    await checkExplorerPage(server, "/");
-  });
-  it("rejects when no server answers", async () => {
-    const server = await started("answers.mjs");
+    [500, "server error", "GET / answered 500, expected 200"],
+    [200, "<h1>Something else</h1>", "GET / answered 200 without the Fractal Explorer heading"],
+  ])("fails a %i with %j", async (status, body, expected) => {
+    const h = harness();
+    h.deps.fetch = async () => page(status, body);
+    const server = await started(h);
+    await expect(checkExplorerPage(server, "/")).rejects.toThrow(expected);
     await server.stop();
-    await expect(checkExplorerPage(server, "/")).rejects.toThrow("failed");
+  });
+
+  it("passes a 200 with the heading and stops the child", async () => {
+    const h = harness();
+    const server = await started(h);
+    await expect(checkExplorerPage(server, "/")).resolves.toBeUndefined();
+    await server.stop();
+    expectStopped(h.child, ["SIGTERM"]);
+  });
+
+  it("reports a fetch that fails after stop as GET / failed:", async () => {
+    const h = harness();
+    let down = false;
+    h.deps.fetch = async () => {
+      if (down) throw new Error("connect ECONNREFUSED");
+      return OK();
+    };
+    const server = await started(h);
+    h.child.print("server: stopping\n");
+    await server.stop();
+    down = true;
+    await expect(checkExplorerPage(server, "/")).rejects.toThrow(
+      "GET / failed: connect ECONNREFUSED; output:\nserver: stopping",
+    );
   });
 });
