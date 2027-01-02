@@ -88,6 +88,31 @@ export const DEFAULT_VIEW_LINK_UPDATES: ViewLinkUpdates = {
   canvasHeight: 600,
 };
 
+/** Height of the fixed top bar (`--top-bar-height` in `globals.css`). */
+const TOP_BAR_HEIGHT = 48;
+
+/** The larger default canvas, 4 x 3 as every size the app offers is. */
+const WIDE_CANVAS_SIZE = { width: 1200, height: 900 };
+
+/** The canvas size a window opens on when its link names none: 1200 x 900
+ * where the window can show it under the top bar, else the standard size. */
+export function defaultCanvasSize(
+  windowWidth: number,
+  windowHeight: number,
+): { width: number; height: number } {
+  const usableWidth = Math.min(
+    windowWidth,
+    ((windowHeight - TOP_BAR_HEIGHT) * 4) / 3,
+  );
+
+  if (usableWidth >= WIDE_CANVAS_SIZE.width) return { ...WIDE_CANVAS_SIZE };
+
+  return {
+    width: DEFAULT_VIEW_LINK_UPDATES.canvasWidth,
+    height: DEFAULT_VIEW_LINK_UPDATES.canvasHeight,
+  };
+}
+
 /**
  * What a decoded link means for the page.
  *

@@ -23,6 +23,7 @@ import { decodeView, encodeView, type ViewLinkState } from "../viewLink";
 import {
   DEFAULT_VIEW_LINK_UPDATES,
   LINK_WRITE_INTERVAL_MS,
+  defaultCanvasSize,
   linkWriteDelayMs,
   shouldWriteLink,
   viewLinkToUpdates,
@@ -534,6 +535,25 @@ describe("viewLinkUpdatesFrom", () => {
     for (const fragment of ["#v=2&x=0.25&z=8", "#", "not a link at all"]) {
       expect(viewLinkUpdatesFrom(fragment)).toEqual(DEFAULT_VIEW_LINK_UPDATES);
     }
+  });
+});
+
+describe("defaultCanvasSize", () => {
+  it("opens at 1200 x 900 once the window can show it", () => {
+    expect(defaultCanvasSize(1200, 948)).toEqual({ width: 1200, height: 900 });
+    expect(defaultCanvasSize(1600, 1000)).toEqual({ width: 1200, height: 900 });
+  });
+
+  it("keeps 800 x 600 on a narrow window, a short one and one pixel short", () => {
+    const standard = {
+      width: DEFAULT_VIEW_LINK_UPDATES.canvasWidth,
+      height: DEFAULT_VIEW_LINK_UPDATES.canvasHeight,
+    };
+
+    // Wide enough vertically, but not horizontally; and the reverse.
+    expect(defaultCanvasSize(1199, 948)).toEqual(standard);
+    expect(defaultCanvasSize(1200, 947)).toEqual(standard);
+    expect(defaultCanvasSize(1024, 768)).toEqual(standard);
   });
 });
 
