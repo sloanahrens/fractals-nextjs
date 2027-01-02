@@ -87,6 +87,7 @@ make test          # the unit suite (`vitest run`), with no network
 make build         # next build
 make integration INTEGRATION_URL=<url> [EXPECT_SHA=<commit>]   # a deployment (STAGING_URL= also works)
 make integration-prod PROD_URL=<url> [EXPECT_SHA=<commit>]      # the same read-only suite against prod
+make flight-check FLIGHT_URL=<url>                              # a real browser flies the deployed page
 make deploy-check  # the Go deploy program's tests and `go vet`
 ```
 
@@ -103,6 +104,11 @@ of `make gate`. `EXPECT_SHA=<commit>` makes the version check exact.
 `make integration-prod` runs the same suite against production, refuses a URL
 that names staging, and only sends GET and HEAD
 (`tests/integration/deployed.test.ts`).
+
+The browser flight check (`make flight-check FLIGHT_URL=<url>`) opens a
+deployment in the system Chromium and flies Auto-wander, judging what it saw
+with `src/lib/flightCheck.ts`. It is not part of `make gate`, because no gate
+job has a browser.
 
 ## Docker
 
