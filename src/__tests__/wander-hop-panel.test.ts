@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 /**
  * Auto-wander's steps as the page behaves: the walk switched on via the
- * Settings checkbox, eleven drifts that move the view and keep the fractal and
- * the Look, a twelfth step that changes one of them and rewrites the history
- * entry it is on, and a drift that settles on a blank picture, replaced at once
- * by a hop.
+ * Settings checkbox, drifts that move the view and keep the fractal and the
+ * Look, a twelfth step that changes one of them and rewrites the history entry
+ * it is on, and a drift that settles on a blank picture, replaced at once by a
+ * hop. The eleven-drift rhythm is proven on the rule in
+ * `wanderControllerHops.test.ts`; the page test takes two drifts.
  *
  * Every test sets a one-second step before switching the walk on, so each
  * countdown is one render, and twelve steps finish inside the tour's 20 s idle
@@ -19,7 +20,7 @@
  * the tour's separate refs, the detector's call shape, the crossfade and the
  * no-jump checks), so they were dropped.
  */
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { canvasIsBlank } from "../lib/blankView";
@@ -69,26 +70,30 @@ function kindNow(): string {
   return [fields.get("f"), fields.get("k"), fields.get("m")].join("|");
 }
 
-/** Render the page settled, set a one-second step and switch Auto-wander on. */
-async function startWalk(): Promise<void> {
-  renderPage();
-  await settlePage();
-  fireEvent.change(screen.getByLabelText("Seconds between steps"), {
-    target: { value: "1" },
-  });
-
+/** A labelled control inside the closed Settings drawer, found by its label. */
+function drawerControl(name: string): HTMLInputElement {
   const dialog = document.querySelector(
     'dialog[aria-labelledby="settings-drawer-title"]',
   );
   const label = Array.from(dialog?.querySelectorAll("label") ?? []).find(
-    (candidate) => candidate.textContent === "Auto-wander",
+    (candidate) => candidate.textContent === name,
   );
   const id = label?.getAttribute("for");
-  const checkbox = id ? document.getElementById(id) : null;
-  if (!(checkbox instanceof HTMLInputElement)) {
-    throw new Error("the Auto-wander checkbox is missing");
+  const control = id ? document.getElementById(id) : null;
+  if (!(control instanceof HTMLInputElement)) {
+    throw new Error(`the ${name} control is missing`);
   }
-  fireEvent.click(checkbox);
+  return control;
+}
+
+/** Render the page settled, set a one-second step and switch Auto-wander on. */
+async function startWalk(): Promise<void> {
+  renderPage();
+  await settlePage();
+  fireEvent.change(drawerControl("Seconds between steps"), {
+    target: { value: "1" },
+  });
+  fireEvent.click(drawerControl("Auto-wander"));
 }
 
 /** Advance the fake clock one second so the walk takes one step. */
@@ -97,19 +102,16 @@ async function stepOnce(): Promise<void> {
 }
 
 describe("the walk's steps", () => {
-  it("moves the view on the first eleven steps, keeping the fractal and Look; the twelfth changes one of them", async () => {
+  it("moves the view on a drift, keeping the fractal and Look", async () => {
     await startWalk();
     const start = kindNow();
 
-    for (let drift = 1; drift <= 11; drift += 1) {
+    for (let drift = 1; drift <= 2; drift += 1) {
       const before = viewNow();
       await stepOnce();
       expect(viewNow(), `drift ${drift}`).not.toBe(before);
       expect(kindNow(), `drift ${drift}`).toBe(start);
     }
-
-    await stepOnce();
-    expect(kindNow()).not.toBe(start);
   });
 
   it("rewrites the history entry it is on when it hops, adding none", async () => {
