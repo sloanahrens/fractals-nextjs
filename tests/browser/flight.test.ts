@@ -57,7 +57,8 @@ it("flies, pauses and reports what flightProblems says", async () => {
     await page.goto(target.baseUrl, { waitUntil: "load" });
     // The opening link is written once the first full render settles.
     await page.waitForFunction(() => window.location.hash.length > 1, undefined, { timeout: 30_000 });
-    const zoomBefore = zoomOf(await page.evaluate(() => window.location.hash));
+    const hashBefore = await page.evaluate(() => window.location.hash);
+    const zoomBefore = zoomOf(hashBefore);
     const pageBefore = (await page.evaluate((s) => window.readCanvas(s), PAGE_CANVAS)).frame;
 
     await page.getByRole("button", { name: "Auto-wander", exact: true }).click();
@@ -66,6 +67,19 @@ it("flies, pauses and reports what flightProblems says", async () => {
       const canvas = document.querySelector(s);
       return canvas !== null && getComputedStyle(canvas).opacity === "1";
     }, FLIGHT_CANVAS, { timeout: 30_000 }).catch(() => null);
+
+    // Opacity turns on at the click, before any frame is drawn: sampling waits for a change.
+    const firstFrame = await page.evaluate((s) => {
+      const canvas = document.querySelector(s);
+      return canvas === null ? null : window.readCanvas(s).frame;
+    }, FLIGHT_CANVAS);
+    if (firstFrame !== null) {
+      await page.waitForFunction(
+        ([s, before]) => window.readCanvas(s).frame !== before,
+        [FLIGHT_CANVAS, firstFrame],
+        { timeout: 15_000 },
+      ).catch(() => null);
+    }
 
     const opacities: string[] = [];
     const frames: string[] = [];
@@ -76,15 +90,25 @@ it("flies, pauses and reports what flightProblems says", async () => {
       await page.waitForTimeout(SAMPLE_MS);
     }
 
+    // The first move takes 2 s at Medium speed, so the pause comes at least 2.5 s after the first drawn frame.
+    await page.waitForTimeout(1000);
     await page.keyboard.press("Shift");
-    // The next frame has the paused picture on the page canvas and its view in the address bar.
-    const after = await page.evaluate((s) => new Promise<{ page: string; hash: string }>((resolve) => {
-      requestAnimationFrame(() => resolve({ page: window.readCanvas(s).frame, hash: window.location.hash }));
+    // The next frame has the paused picture on the page canvas.
+    const after = await page.evaluate((s) => new Promise<{ page: string }>((resolve) => {
+      requestAnimationFrame(() => resolve({ page: window.readCanvas(s).frame }));
     }), PAGE_CANVAS);
+    // The address bar does not move during a flight, so the first change is the paused view,
+    // written once it has drawn in full.
+    await page.waitForFunction(
+      (before) => window.location.hash !== before,
+      hashBefore,
+      { timeout: 15_000 },
+    ).catch(() => null);
+    const zoomAfterPause = zoomOf(await page.evaluate(() => window.location.hash));
 
     const seen: FlightObservations = {
       workersStarted, opacities, frames, errors, pageBefore,
-      pageAfterPause: after.page, zoomBefore, zoomAfterPause: zoomOf(after.hash),
+      pageAfterPause: after.page, zoomBefore, zoomAfterPause,
     };
     const problems = flightProblems(seen);
     expect(problems).toEqual([]);
