@@ -1223,3 +1223,37 @@ describe("decodeTour", () => {
     expect(decodeView("#tour")).toEqual({});
   });
 });
+
+describe("encodeView and decodeView: the flight", () => {
+  it("writes fly and sp after the size and reads them back", () => {
+    for (const seed of [0, 4294967295]) {
+      for (const speed of ["slow", "medium", "fast"] as const) {
+        const link = encodeView({ ...EXAMPLE, flight: { seed, speed } });
+        expect(link).toBe(`${EXAMPLE_LINK}&fly=${seed}&sp=${speed}`);
+        expect(decodeView(link).flight).toEqual({ seed, speed });
+      }
+    }
+  });
+  it("without a flight writes the link it always wrote", () => {
+    expect(encodeView({ ...EXAMPLE, flight: undefined })).toBe(EXAMPLE_LINK);
+    expect(decodeView(EXAMPLE_LINK).flight).toBeUndefined();
+  });
+  it("ignores a bad or lone fly or sp, on write and on read", () => {
+    const bad = [
+      { seed: -1, speed: "slow" }, { seed: 1.5, speed: "slow" },
+      { seed: 4294967296, speed: "slow" }, { seed: 7, speed: "warp" },
+    ] as const;
+    for (const flight of bad) {
+      const state = { ...EXAMPLE, flight } as unknown as ViewLinkState;
+      expect(encodeView(state)).toBe(EXAMPLE_LINK);
+    }
+    const extras = ["fly=7", "sp=slow", "fly=7&sp=warp", "fly=-1&sp=slow",
+      "fly=1.5&sp=slow", "fly=4294967296&sp=slow", "fly=1e3&sp=slow",
+      "fly=7&sp=toString"];
+    for (const extra of extras) {
+      expect(decodeView(`${EXAMPLE_LINK}&${extra}`), extra).toEqual(
+        decodeView(EXAMPLE_LINK),
+      );
+    }
+  });
+});
