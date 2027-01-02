@@ -20,6 +20,10 @@
  * is not colour-only (`linkWithoutColour` keeps it), because a trap picture is
  * made of other numbers and a change of `m` is a new render.
  *
+ * After the size, `fly` and `sp` carry a flight: the seed, a whole number from
+ * 0 to 4294967295, and the speed, a key of `FLIGHT_SPEEDS` (`flightPlayer.ts`).
+ * Both halves are written together or neither is.
+ *
  * A number is plain decimal digits, at most ten significant, no trailing zeros,
  * never an exponent: the deepest zoom shows 4e-4 of the plane and a coordinate
  * must survive to about 1e-9.
@@ -35,6 +39,7 @@
 
 import type { ColorScheme, TrapShape } from "../types/fractal";
 import { getAvailableColorSchemes } from "./colorMapping";
+import { FLIGHT_SPEEDS, type FlightSpeed } from "./flightPlayer";
 import { FRACTAL_TYPES, isVariantValue } from "./fractalTypes";
 import {
   ITERATION_STEP,
@@ -91,6 +96,8 @@ export interface ViewLinkState {
   canvasWidth: number;
   /** Canvas height in pixels */
   canvasHeight: number;
+  /** Flight to replay: seed and speed, written as `fly` and `sp` after the size. */
+  flight?: { seed: number; speed: FlightSpeed };
 }
 
 /** The version this build writes, and the only one it reads. */
@@ -204,6 +211,23 @@ function schemeNamed(value: string | null | undefined): ColorScheme | null {
 /** A centre inside the box a link may name, or null. */
 function coordinateOf(value: number | null): number | null {
   return value !== null && Math.abs(value) <= COORDINATE_LIMIT ? value : null;
+}
+
+/** A whole flight seed from 0 to 4294967295, or null. */
+function seedValue(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) &&
+    value >= 0 && value <= 4294967295 ? value : null;
+}
+
+/** A flight seed a link's `fly` names, or null. Plain decimal digits only. */
+function seedFrom(text: string | null): number | null {
+  return text !== null && /^\d+$/.test(text) ? seedValue(Number(text)) : null;
+}
+
+/** A flight speed this build flies (`FLIGHT_SPEEDS`), or null. */
+function speedFrom(text: unknown): FlightSpeed | null {
+  return typeof text === "string" && Object.keys(FLIGHT_SPEEDS).includes(text)
+    ? (text as FlightSpeed) : null;
 }
 
 /**
@@ -350,6 +374,14 @@ export function encodeView(state: ViewLinkState): string {
     addNumber(fields, "h", size.height);
   }
 
+  // A flight is a pair: with either half unreadable, neither key is written.
+  const flightSeed = seedValue(state.flight?.seed);
+  const flightSpeed = speedFrom(state.flight?.speed);
+  if (flightSeed !== null && flightSpeed !== null) {
+    fields.set("fly", String(flightSeed));
+    fields.set("sp", flightSpeed);
+  }
+
   return fields.toString();
 }
 
@@ -475,6 +507,12 @@ export function decodeView(fragment: string): Partial<ViewLinkState> {
   if (size !== null) {
     state.canvasWidth = size.width;
     state.canvasHeight = size.height;
+  }
+
+  const flightSeed = seedFrom(fields.get("fly"));
+  const flightSpeed = speedFrom(fields.get("sp"));
+  if (flightSeed !== null && flightSpeed !== null) {
+    state.flight = { seed: flightSeed, speed: flightSpeed };
   }
 
   return state;
