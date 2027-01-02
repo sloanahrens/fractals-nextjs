@@ -1,0 +1,42 @@
+# The staging flight check: once an hour a real browser starts an Auto-wander
+# flight on the staging site. A commit that already passed is not flown again.
+# It is a workflow of its own on purpose. The release bot releases a commit only
+# when its staging.yml run succeeded, so a job in that file would gate
+# production. A red run raises the daemon's deploy-watch alert.
+name: flight-check
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+# The group the deploying workflows declare: a flight is never checked while a
+# landing or a release is moving the service under it.
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  FLIGHT_URL: "https://fractals-nextjs-staging-robymk5mfq-uc.a.run.app"
+
+jobs:
+  flight:
+    runs-on: ci-browser
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Start a flight on staging and check it
+        env:
+          # Reads and writes the flight-check/staging commit status.
+          FLIGHT_STATUS_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          FLIGHT_STATUS_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -f deploy/OFF ]]; then
+            echo "app is off on purpose (deploy/OFF): flight check skipped"
+            exit 0
+          fi
+          make flight-check FLIGHT_URL="$FLIGHT_URL"
