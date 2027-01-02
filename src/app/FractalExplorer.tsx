@@ -2414,7 +2414,7 @@ export default function Home() {
   // one point per animation frame at most, so a pointer flooding events is
   // never inside a pointer handler and never sits between the renderer's rows.
   const probeLive =
-    mathOpen && mathExpanded && !tourPlaying && !tourOverlayOpen;
+    mathOpen && mathExpanded && !tourPlaying && !tourOverlayOpen && !flying;
   const [probe, setProbe] = useState<PointProbe | null>(null);
   // Where the pointer last was, in CSS pixels. Kept across a change of view so
   // that a picture moving under a resting pointer re-reads the same place, and
@@ -2542,7 +2542,8 @@ export default function Home() {
     let lastPointer: { x: number; y: number } | null = null;
 
     const handleActivity = (event: Event) => {
-      if (event.type === "pointermove") {
+      const pointerMove = event.type === "pointermove";
+      if (pointerMove) {
         const { clientX, clientY } = event as PointerEvent;
         const moved = pointerMoved(lastPointer, clientX, clientY);
 
@@ -2550,8 +2551,9 @@ export default function Home() {
         // The page under a resting pointer changing is not someone.
         if (!moved) return;
       }
-      // Any visitor input pauses a flight before it moves or reads the view.
-      pauseFlightNow();
+      // A pointer moving alone leaves a flight running; a click, a key, a
+      // wheel or a touch pauses it before it moves or reads the view.
+      if (!pointerMove) pauseFlightNow();
       // Whether this keypress is the tour's to take. It is, for every key
       // while a tour plays — including a repeat, and including the key that
       // stops it, which this listener is about to do — so the page's own key
