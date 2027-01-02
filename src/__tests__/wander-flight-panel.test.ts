@@ -132,6 +132,55 @@ describe("the flight", () => {
     expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps flying on a pointer move", async () => {
+    flightMock.handle.stop.mockReturnValue(LAST);
+    await turnWalkOn();
+
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 25 });
+    await settlePage();
+
+    expect(flightMock.handle.stop).not.toHaveBeenCalled();
+    expect(overlay().style.opacity).toBe("1");
+  });
+
+  it.each([
+    ["a pointerdown", () => fireEvent.pointerDown(window, { clientX: 10, clientY: 10 })],
+    ["a wheel", () => fireEvent.wheel(window, { deltaY: -100 })],
+    ["a key", () => fireEvent.keyDown(picture(), { key: "ArrowRight" })],
+    ["a touch start", () => fireEvent.touchStart(window)],
+  ])("pauses on %s", async (_, input) => {
+    flightMock.handle.stop.mockReturnValue(LAST);
+    await turnWalkOn();
+
+    input();
+
+    expect(flightMock.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Math probe on a move during a flight, and probes again after a pause", async () => {
+    flightMock.handle.stop.mockReturnValue(LAST);
+    renderPage();
+    await settlePage();
+    fireEvent.click(within(screen.getByLabelText(/^Math:/)).getByText("More"));
+    await settlePage();
+    fireEvent.click(autoWander());
+    vi.spyOn(picture(), "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600,
+      width: 800, height: 600, toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent.pointerMove(picture(), { clientX: 400, clientY: 300 });
+    await settlePage();
+    expect(document.querySelector("[data-probe-colour]")).toBeNull();
+
+    fireEvent.keyDown(picture(), { key: "ArrowRight" });
+    await settlePage();
+    fireEvent.pointerMove(picture(), { clientX: 420, clientY: 310 });
+    await settlePage();
+    expect(document.querySelector("[data-probe-colour]")).not.toBeNull();
+  });
+
   it("pauses when the tab is hidden, and starts no new flight while it stays hidden", async () => {
     flightMock.handle.stop.mockReturnValue(LAST);
     await turnWalkOn();

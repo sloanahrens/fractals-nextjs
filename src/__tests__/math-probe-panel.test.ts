@@ -34,7 +34,7 @@ const probe = page.slice(
 describe("when the probe runs", () => {
   it("runs only while the expanded card is on screen", () => {
     expect(probe).toMatch(
-      /const probeLive =\s*mathOpen &&\s*mathExpanded &&\s*!tourPlaying &&\s*!tourOverlayOpen;/,
+      /const probeLive =\s*mathOpen &&\s*mathExpanded &&\s*!tourPlaying &&\s*!tourOverlayOpen &&\s*!flying;/,
     );
   });
 
