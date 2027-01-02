@@ -315,16 +315,16 @@ describe("useFlight", () => {
     const mounted = mount({ speed: "slow" });
     await mounted.result.current.start(SETTINGS);
     await settle();
-    // 15 moves of 3 s: the last move ends at 45 s, the sixteenth frame.
-    for (let i = 0; i <= 15; i++) {
+    // 10 moves of 3 s: the last move ends at 30 s, the eleventh frame.
+    for (let i = 0; i <= 10; i++) {
       mounted.clock.frame(i * 3000);
       await settle();
     }
 
-    // The start view plus the 15 key frames: the flight finished at its last key frame.
-    expect(mounted.client.requests).toHaveLength(16);
+    // The start view plus the 10 key frames: the flight finished at its last key frame.
+    expect(mounted.client.requests).toHaveLength(11);
     expect(mounted.onDone).toHaveBeenCalledTimes(1);
-    expect(mounted.onDone).toHaveBeenCalledWith(mounted.client.requests[15].view);
+    expect(mounted.onDone).toHaveBeenCalledWith(mounted.client.requests[10].view);
     expect(mounted.client.stopped).toBe(true);
     expect(mounted.onError).not.toHaveBeenCalled();
   });

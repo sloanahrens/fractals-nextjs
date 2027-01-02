@@ -15,7 +15,7 @@ export const FLIGHT_SPEEDS = { slow: 3, medium: 2, fast: 1.5 };
 export type FlightSpeed = keyof typeof FLIGHT_SPEEDS;
 export const DEFAULT_FLIGHT_SPEED: FlightSpeed = "medium";
 export const KEY_FRAME_SECONDS = FLIGHT_SPEEDS[DEFAULT_FLIGHT_SPEED];
-export const FLIGHT_SECONDS = 45;
+export const FLIGHT_SECONDS = 30;
 export const KEY_FRAMES = Math.round(FLIGHT_SECONDS / KEY_FRAME_SECONDS);
 
 export interface FlightKey { view: WanderView; heading: Heading; }
